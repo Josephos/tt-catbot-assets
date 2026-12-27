@@ -1,8 +1,13 @@
-"""Pixel art of the bot's fishing window: four spots, each by day (fish) and cursed (fosh). Needs numpy and Pillow.
+"""Pixel art of the bot's fishing window. Needs numpy and Pillow.
 
-    python scenes.py <outdir>      writes <spot>-<mode>.png and .gif
+    python scenes.py <outdir> [spot ...]      writes <spot>-<mode>.gif and <spot>-<mode>-<catch>.gif
 
-Everything is drawn at 192x80 and blown up five times, so every pixel stays square.
+Four spots (SCENES), each by day (mode "fish") and cursed ("fosh"): one idle picture, shown while the cat waits, and
+one per size of catch (CATCHES), shown after a cast. The bot names the file from the spot, the mode and the number
+caught (tt-CAT-bot: ttbot/features/economy/fish_window_rules.py); how to add a spot: tt-CAT-bot docs/FISHING_SPOTS.md.
+
+Everything is drawn at 192x80 and blown up five times, so every pixel stays square. A published file is never
+redrawn under the same name: Discord keeps the copy it fetched for a link.
 """
 import math, sys
 from pathlib import Path
@@ -10,6 +15,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 W, H, ZOOM, FRAMES, MS = 192, 80, 5, 8, 160
+CATCHES = ("none", "small", "big", "huge")  # nothing, 1-14, 15-39, 40 and more (the bot's CATCH_SIZES)
+CATCH_FRAMES, CATCH_MS, LANDED = 16, 130, 5  # a catch is hauled out in LANDED frames, then dangles
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16
 
 
@@ -61,11 +68,19 @@ FUR = {
 }
 
 
-def cat(x, y, mode, t, *, hat=None, body=True, look=1, tail=1, helmet=False):
+def cat(x, y, mode, t, *, hat=None, body=True, look=1, tail=1, helmet=False, face=None):
     """The clan's Siamese, sitting. (x, y) is the middle of its seat. Returns the layer and where its paw holds the rod."""
     c, L = FUR[mode], Layer()
     bob = 1 if t % 8 in (4, 5, 6, 7) else 0
-    if tail:
+    if face == "sad":
+        bob = 2
+    elif face in ("happy", "wow"):
+        bob = 1 if t % 4 in (2, 3) else 0
+    if tail and face == "sad":  # hangs down
+        side = -1 if look > 0 else 1
+        pts = [(x + side * 13, y - 4), (x + side * 20, y - 2), (x + side * 24, y + 1), (x + side * 29, y)]
+        L.l(pts, c["mask"], 4)
+    elif tail:
         s = [0, 1, 2, 2, 1, 0, -1, -1][t % 8]
         side = -1 if look > 0 else 1
         bx = x + side * 13
@@ -84,6 +99,10 @@ def cat(x, y, mode, t, *, hat=None, body=True, look=1, tail=1, helmet=False):
     hy = y - 33 + bob
     # ears
     for s in (-1, 1):
+        if face == "sad":  # ears down to the sides
+            L.p([(x + s * 17, hy - 7), (x + s * 29, hy - 1), (x + s * 14, hy + 3)], c["mask"])
+            L.p([(x + s * 18, hy - 4), (x + s * 24, hy - 1), (x + s * 17, hy)], c["inner"])
+            continue
         L.p([(x + s * 18, hy - 1), (x + s * 17, hy - 17), (x + s * 6, hy - 9)], c["mask"])
         L.p([(x + s * 16, hy - 5), (x + s * 15, hy - 13), (x + s * 9, hy - 8)], c["inner"])
     L.e(x - 20, hy - 12, x + 20, hy + 13, c["fur"])
@@ -97,7 +116,23 @@ def cat(x, y, mode, t, *, hat=None, body=True, look=1, tail=1, helmet=False):
     blink = t % 8 == 6
     for s in (-1, 1):
         ex = x + s * 10
-        if blink:
+        if face == "happy":  # eyes shut with joy
+            L.e(ex - 6, hy - 4, ex + 5, hy + 6, c["mask"])
+            L.l([(ex - 5, hy + 3), (ex - 2, hy - 1), (ex + 1, hy - 1), (ex + 4, hy + 3)], c["fur"] if mode == "fish" else c["eye"], 2)
+        elif face == "wow":
+            L.e(ex - 6, hy - 6, ex + 5, hy + 6, c["line"])
+            L.e(ex - 5, hy - 5, ex + 4, hy + 5, c["eye"])
+            L.e(ex - 3, hy - 3, ex + 2, hy + 3, c["eye2"])
+            L.r(ex - 3, hy - 3, ex - 1, hy - 1, c["white"])
+            L.px([(ex + 2, hy + 2), (ex + 3, hy + 1) if t % 4 < 2 else (ex + 1, hy + 3)], c["white"])
+        elif face == "sad":
+            L.e(ex - 5, hy - 4, ex + 4, hy + 5, c["line"])
+            L.e(ex - 4, hy - 3, ex + 3, hy + 4, c["eye"])
+            L.r(ex - 2, hy + 1, ex + 1, hy + 3, c["eye2"])
+            L.r(ex - 2, hy + 1, ex - 2, hy + 1, c["white"])
+            L.d.polygon([(ex - 6, hy - 5), (ex + 5, hy - 5), (ex + 5, hy - 1 + (s < 0) * -2), (ex - 6, hy - 1 + (s > 0) * -2)], fill=rgb(c["mask2"]) + (255,))
+            L.l([(ex - 5, hy - 1 + (s > 0) * -2), (ex + 4, hy - 1 + (s < 0) * -2)], c["line"])
+        elif blink:
             L.r(ex - 4, hy + 2, ex + 3, hy + 2, c["line"])
         else:
             L.e(ex - 5, hy - 4, ex + 4, hy + 5, c["line"])
@@ -107,6 +142,14 @@ def cat(x, y, mode, t, *, hat=None, body=True, look=1, tail=1, helmet=False):
             L.px([(ex + 1, hy + 3)], c["white"])
     L.r(x - 1, hy + 4, x + 1, hy + 4, c["cheek"]); L.px([(x, hy + 5)], c["cheek"])
     L.px([(x - 3, hy + 7), (x - 2, hy + 8), (x - 1, hy + 8), (x, hy + 7), (x + 1, hy + 8), (x + 2, hy + 8), (x + 3, hy + 7)], c["shade"])
+    if face == "wow":
+        L.e(x - 3, hy + 6, x + 3, hy + 11, c["line"]); L.r(x - 1, hy + 9, x + 1, hy + 10, c["cheek"])
+    elif face == "happy":
+        L.d.chord((x - 4, hy + 4, x + 4, hy + 11), 0, 180, fill=rgb(c["line"]) + (255,)); L.r(x - 1, hy + 9, x + 1, hy + 10, c["cheek"])
+    elif face == "sad":
+        L.r(x - 4, hy + 7, x + 4, hy + 10, c["mask"]); L.l([(x - 4, hy + 10), (x - 2, hy + 8), (x + 2, hy + 8), (x + 4, hy + 10)], c["shade"])
+        L.p([(x + 19, hy - 6), (x + 16, hy - 1 + t % 8 // 3), (x + 22, hy - 1 + t % 8 // 3)], "8fd4f0" if mode == "fish" else "8dff3a")
+        L.e(x + 16, hy - 3 + t % 8 // 3, x + 22, hy + 2 + t % 8 // 3, "8fd4f0" if mode == "fish" else "8dff3a")
     L.r(x - 17, hy + 6, x - 15, hy + 7, c["cheek"]); L.r(x + 15, hy + 6, x + 17, hy + 7, c["cheek"])
     if mode == "fosh":
         L.px([(x - 4, hy + 9), (x + 4, hy + 9), (x - 4, hy + 10), (x + 4, hy + 10)], c["white"])  # fangs
@@ -154,6 +197,196 @@ def ripples(im, fx, y, t, c):
     d.line([(fx - w, y + 1), (fx - w + 3, y + 1)], fill=rgb(c)); d.line([(fx + w - 3, y + 1), (fx + w, y + 1)], fill=rgb(c))
 
 
+def face_at(catch, t):
+    """The cat's face at frame `t` of a catch picture (None: the idle one, or still watching the line)."""
+    if catch is None:
+        return None
+    if t < LANDED:
+        return "wow" if catch in ("big", "huge") else None
+    return {"none": "sad", "small": "happy", "big": "happy", "huge": "wow"}[catch]
+
+
+# The length of the catch on the 192x80 sheet and the angle it hangs at (90 = head straight up).
+SIZES = {"small": (18, 90), "big": (36, 68), "huge": (66, 24)}
+TUNA = {  # back, side, belly, fins
+    "small": ("2a5a8a", "6fb0d8", "e8f4f8", "3a78a8"),
+    "big": ("1c3a66", "3f7ab8", "dce8f0", "f2b630"),
+    "huge": ("b8731c", "f2b630", "ffefb0", "e0572a"),
+}
+
+
+def tuna(length, colours, angle, flip):
+    """A tuna `length` pixels long, nose at `angle` degrees up from the right. Returns the sprite and its nose."""
+    back, side, belly, fin = colours
+    n = length
+    S = 2 * n
+    im = Image.new("RGBA", (S, S)); d = ImageDraw.Draw(im)
+    cx, cy, a, b = S // 2, S // 2, n * 0.42, n * 0.20
+    wag = flip * max(1, n // 24)
+
+    def poly(pts, c): d.polygon([(cx + x * n, cy + y * n) for x, y in pts], fill=rgb(c) + (255,))
+
+    tw = wag / n
+    poly([(-0.36, -0.03), (-0.56, -0.22 + tw), (-0.49, 0.0 + tw), (-0.56, 0.22 + tw), (-0.36, 0.03)], fin)
+    poly([(-0.08, -0.16), (-0.02, -0.31), (0.14, -0.17)], fin)
+    poly([(-0.08, 0.16), (-0.02, 0.28), (0.10, 0.17)], fin)
+    d.ellipse((cx - a, cy - b, cx + a, cy + b), fill=rgb(side) + (255,))
+    d.chord((cx - a, cy - b, cx + a, cy + b), 180, 360, fill=rgb(back) + (255,))
+    d.chord((cx - a, cy - b * 0.55, cx + a, cy + b * 0.55), 180, 360, fill=rgb(side) + (255,))
+    d.chord((cx - a, cy - b, cx + a, cy + b), 20, 160, fill=rgb(belly) + (255,))
+    if n >= 30:
+        for i in range(4):  # the little yellow finlets
+            x = -0.20 - i * 0.055
+            poly([(x, -0.13 + i * 0.022), (x - 0.035, -0.19 + i * 0.022), (x - 0.035, -0.12 + i * 0.022)], "ffd23f")
+            poly([(x, 0.13 - i * 0.022), (x - 0.035, 0.19 - i * 0.022), (x - 0.035, 0.12 - i * 0.022)], "ffd23f")
+        poly([(0.04, 0.02), (-0.12, 0.13), (0.08, 0.09)], fin)
+        d.arc((cx + n * 0.10, cy - b * 0.8, cx + n * 0.26, cy + b * 0.8), 110, 250, fill=rgb(back) + (255,))
+    r = max(1, n // 18)
+    ex, ey = cx + n * 0.29, cy - n * 0.05
+    if r > 1:
+        d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=(255, 255, 255, 255))
+        d.rectangle((ex, ey - r // 2, ex + r // 2, ey + r // 2), fill=rgb("14121a") + (255,))
+    else:
+        d.point((ex, ey), fill=rgb("14121a") + (255,))
+    d.line([(cx + n * 0.41, cy + n * 0.03), (cx + n * 0.33, cy + n * 0.06)], fill=rgb(back) + (255,))
+    return turned(im, angle, n)
+
+
+def skeleton(length, angle, flip):
+    """A fosh catch: the bones of a fish `length` pixels long, nose at `angle` degrees. Returns sprite and nose."""
+    n = length
+    S = 2 * n
+    im = Image.new("RGBA", (S, S)); d = ImageDraw.Draw(im)
+    cx, cy, bone = S // 2, S // 2, rgb("e8ecd0") + (255,)
+    w = max(1, n // 24)
+    wag = flip * max(1, n // 24)
+
+    def pt(x, y): return (cx + x * n, cy + y * n)
+
+    d.polygon([pt(0.14, -0.17), pt(0.34, -0.15), pt(0.45, -0.02), pt(0.34, 0.08), pt(0.45, 0.09), pt(0.30, 0.18), pt(0.14, 0.17), pt(0.08, 0.0)], fill=bone)
+    d.line([pt(-0.42, wag / n), pt(0.12, 0)], fill=bone, width=w)
+    for x, h in ((0.02, 0.19), (-0.10, 0.17), (-0.21, 0.14), (-0.30, 0.10)):
+        d.line([pt(x - 0.04, -h), pt(x + 0.02, 0), pt(x - 0.04, h)], fill=bone, width=w)
+    d.polygon([pt(-0.38, wag / n), pt(-0.54, -0.18 + wag / n), pt(-0.49, wag / n), pt(-0.54, 0.18 + wag / n)], fill=bone)
+    r = max(1, n // 16)
+    ex, ey = cx + n * 0.27, cy - n * 0.05
+    d.ellipse((ex - r - 1, ey - r - 1, ex + r + 1, ey + r + 1), fill=rgb("14121a") + (255,))
+    d.ellipse((ex - r + 1, ey - r + 1, ex + r - 1, ey + r - 1), fill=rgb("8dff3a") + (255,))
+    return turned(im, angle, n)
+
+
+def boot(mode, angle):
+    """What an empty hook brings up: an old boot."""
+    leather, dark, sole = ("7a5230", "55361e", "2e2018") if mode == "fish" else ("4a4660", "343048", "1c1a2a")
+    im = Image.new("RGBA", (40, 40)); d = ImageDraw.Draw(im)
+    d.rectangle((15, 10, 23, 25), fill=rgb(leather) + (255,))
+    d.polygon([(15, 22), (23, 21), (31, 25), (32, 30), (15, 30)], fill=rgb(leather) + (255,))
+    d.rectangle((14, 9, 24, 12), fill=rgb(dark) + (255,)); d.rectangle((14, 30, 32, 32), fill=rgb(sole) + (255,))
+    for y in (15, 18, 21):
+        d.line([(19, y), (23, y - 1)], fill=rgb("e8d8b0") + (255,))
+    d.rectangle((26, 27, 28, 28), fill=rgb("14121a") + (255,))  # the hole
+    im = im.rotate(angle, Image.NEAREST, center=(19, 10))
+    return im, (19, 10)
+
+
+def turned(im, angle, n):
+    """`im` (nose to the right, centred) rotated to `angle`, with where the nose ends up."""
+    c = im.width // 2
+    rad = math.radians(angle)
+    nose = (c + math.cos(rad) * n * 0.42, c - math.sin(rad) * n * 0.42)
+    return im.rotate(angle, Image.NEAREST), nose
+
+
+def stamp(im, sprite, at, outline):
+    """Pastes `sprite` with its top left corner at `at`, with a dark outline."""
+    x, y = int(round(at[0])), int(round(at[1]))
+    a = np.asarray(sprite)[..., 3] > 0
+    a = np.pad(a, 1)
+    g = np.zeros_like(a)
+    g[1:] |= a[:-1]; g[:-1] |= a[1:]; g[:, 1:] |= a[:, :-1]; g[:, :-1] |= a[:, 1:]
+    o = Image.fromarray((g & ~a).astype(np.uint8) * 255)
+    dark = Image.new("RGB", o.size, rgb(outline))
+    im.paste(dark, (x - 1, y - 1), o)
+    im.paste(sprite, (x, y), sprite)
+
+
+def can(d, x, y, mode):
+    """A tuna can, 7x6."""
+    body, lid, label = ("b8c4cc", "e8f0f4", "3f7ab8") if mode == "fish" else ("6a6684", "b8c49a", "3aa012")
+    d.rectangle((x - 3, y - 2, x + 3, y + 3), fill=rgb(body)); d.line([(x - 2, y - 3), (x + 2, y - 3)], fill=rgb(lid))
+    d.line([(x - 3, y - 2), (x + 3, y - 2)], fill=rgb(lid)); d.rectangle((x - 3, y, x + 3, y + 1), fill=rgb(label))
+    d.line([(x - 2, y + 4), (x + 2, y + 4)], fill=rgb("2a1a1c"))
+
+
+def sparkle(d, x, y, c, r):
+    d.line([(x - r, y), (x + r, y)], fill=rgb(c)); d.line([(x, y - r), (x, y + r)], fill=rgb(c))
+
+
+def haul(im, hand, tip, water, t, mode, catch, under):
+    """Frame `t` of a catch: the rod bends, the catch comes out of the water at `water` and dangles from the tip.
+    `under`: the scene is under water, so the catch is pulled in with bubbles instead of a splash."""
+    d = ImageDraw.Draw(im)
+    dark, wood = ("3b2417", "a86b3c") if mode == "fish" else ("120a1e", "6a4a86")
+    bend = {"none": 1, "small": 4, "big": 8, "huge": 11}[catch]
+    k = min(t / LANDED, 1.0)
+    end = (tip[0] + bend // 2, tip[1] + bend + (1 if t % 4 < 2 and t >= LANDED else 0))
+    mid = ((hand[0] + tip[0]) // 2 + 1, (hand[1] + tip[1]) // 2 - 2)
+    d.line([hand, mid, end], fill=rgb(dark), width=3, joint="curve"); d.line([hand, mid, end], fill=rgb(wood), width=1)
+
+    swing = [0, 1, 2, 1, 0, -1, -2, -1][t % 8] * (1 if t >= LANDED else 0)
+    flip = 1 if t % 4 < 2 else -1
+    if catch == "none":
+        sprite, nose = boot(mode, swing * 4)
+    else:
+        length, angle = SIZES[catch]
+        angle += swing * 3
+        sprite, nose = (tuna(length, TUNA[catch], angle, flip) if mode == "fish" else skeleton(length, angle, flip))
+    drop = {"none": 8, "small": 9, "big": 7, "huge": 3}[catch]
+    hang = (min(end[0] + swing + (34 if catch == "huge" else 2), W - 10), end[1] + drop)
+    ease = 1 - (1 - k) ** 2
+    hx = water[0] + (hang[0] - water[0]) * ease
+    hy = water[1] + 6 + (hang[1] - water[1] - 6) * ease - math.sin(math.pi * ease) * 6
+    d.line([end, (int(round(hx)), int(round(hy)))], fill=rgb("eef4f6" if mode == "fish" else "9aa884"))
+    stamp(im, sprite, (hx - nose[0], hy - nose[1]), "2a1a1c" if mode == "fish" else "07050f")
+
+    d = ImageDraw.Draw(im)
+    n = {"none": 1, "small": 2, "big": 3, "huge": 5}[catch]
+    spray = "e8f8fc" if mode == "fish" else "8dff3a"
+    wx, wy = water
+    if under:
+        for i in range(n * 3):
+            x = wx - 14 + (i * 23) % 30 + (1 if (t + i) % 4 < 2 else 0)
+            y = wy - ((i * 17 + t * 5) % 44)
+            r = 1 + i % 3 // 2
+            d.ellipse((x - r, y - r, x + r, y + r), outline=rgb(spray))
+    elif t < LANDED + 4:  # the splash
+        u = (t + 1) / (LANDED + 4)
+        for i in range(n * 6):
+            side, v = (-1 if i % 2 else 1), 0.4 + (i * 7 % 10) / 10
+            x = int(wx + side * u * (6 + i % 5 * n * 2) * v)
+            y = int(wy - math.sin(math.pi * u) * (5 + n * 4) * v)
+            d.rectangle((x, y, x + (i % 3 == 0), y + 1), fill=rgb(spray))
+        d.line([(wx - 4 - 2 * n, wy + 1), (wx + 4 + 2 * n, wy + 1)], fill=rgb(spray))
+    else:
+        ripples(im, wx, wy, t, spray)
+    d = ImageDraw.Draw(im)
+    if t >= LANDED and catch == "none":
+        for i in range(2):  # drips
+            d.point((int(hx) - 2 + i * 8, int(hy) + 20 + (t * 3 + i * 5) % 10), fill=rgb("8fd4f0" if mode == "fish" else "8ab04a"))
+    if t >= LANDED and catch in ("big", "huge"):
+        gold = "fff3b0" if mode == "fish" else "d8ff6a"
+        for i, (x, y) in enumerate(((tip[0] - 14, 8), (W - 10, 18), (tip[0] + 8, 66), (W - 22, 58), (100, 40))):
+            if (t + i * 3) % 6 < 4 and (catch == "huge" or i < 3):
+                sparkle(d, x, y, gold, 1 + (t + i) % 3 // 1 if catch == "huge" else 1 + (t + i) % 2)
+    if t >= LANDED and catch == "huge":  # it rains cans
+        for i, x in enumerate((8, 22, 100, 114, 178, 186)):
+            y = (i * 29 + t * 5) % 80 - 4
+            if mode == "fish":
+                can(d, x, y, mode)
+            else:
+                can(d, x, y, mode) if i % 2 else d.point([(x, y), (x + 1, y), (x - 1, y + 1), (x + 2, y + 1)], fill=rgb("e8ecd0"))
+
+
 def sea(im, y0, colours, foam, t, seed=1, gap=7):
     im = bands(im, colours, y0, H, 0.8)
     d, rng = ImageDraw.Draw(im), np.random.default_rng(seed)
@@ -199,7 +432,7 @@ def stars(im, t, seed, y1, c="d8d0ff"):
             d.point((x, y), fill=rgb(c if i % 3 else "8a7fc0"))
 
 
-def pier(mode, t):
+def pier(mode, t, catch=None):
     day = mode == "fish"
     im = Image.new("RGB", (W, H))
     im = bands(im, ["3a4a8c", "7a5aa0", "d0708a", "f59a6a", "ffc46b", "ffe39a"] if day else ["0c0a22", "151035", "241746", "3a1d52", "552452"], 0, 46)
@@ -239,9 +472,14 @@ def pier(mode, t):
     else:
         for fx, h in ((12, 37), (19, 36)): F.p([(fx - 3, h), (fx + 3, h), (fx, h + 4)], "e8ecd0"); F.r(fx, h, fx, 44, "e8ecd0"); F.r(fx - 2, h + 5, fx + 2, h + 5, "e8ecd0")
     F.onto(im, "2a1a1c" if day else "07050f")
-    K, hy = cat(56, 56, mode, t, hat="scarf"); K.onto(im, FUR[mode]["line"]); whiskers(im, 56, hy, mode)
-    fx, fy = rod(im, (66, 49), (108, 22), (122, 62), t, mode); ripples(im, fx, 62, t, "ffe8b0" if day else "5ab03a")
+    K, hy = cat(56, 56, mode, t, hat="scarf", face=face_at(catch, t)); K.onto(im, FUR[mode]["line"]); whiskers(im, 56, hy, mode)
+    if catch is None:
+        fx, fy = rod(im, (66, 49), (108, 22), (122, 62), t, mode); ripples(im, fx, 62, t, "ffe8b0" if day else "5ab03a")
+    if catch is not None:
+        haul(im, (66, 49), (108, 22), (132, 64), t, mode, catch, False)
     A = Layer(); A.e(62, 46, 70, 52, FUR[mode]["mask"]); A.onto(im, FUR[mode]["line"])
+    if catch is not None:
+        return im
     if not day:
         B = Layer(); bones(B, 156, 67 - [0, 1, 2, 3, 3, 2, 1, 0][t % 8], 1); B.onto(im, "07050f")
     else:
@@ -250,7 +488,7 @@ def pier(mode, t):
     return im
 
 
-def ocean(mode, t):
+def ocean(mode, t, catch=None):
     day = mode == "fish"
     im = Image.new("RGB", (W, H))
     im = bands(im, ["3f9be0", "5cb2ec", "86cbf4", "b4e2f8", "dcf3f8"] if day else ["0a1220", "101c2c", "182c38", "244440", "38603f"], 0, 44)
@@ -271,7 +509,9 @@ def ocean(mode, t):
              ["8fd4f0", "5cb0de", "e8f8fc"] if day else ["3a7a50", "285a44", "8ac05a"], t, 9)
     # something big behind the boat
     B = Layer()
-    if day:
+    if catch is not None:  # nothing may hide the catch
+        pass
+    elif day:
         up = [0, 0, 1, 1, 1, 1, 0, 0][t % 8]
         B.p([(150, 52), (153, 40 - up), (157, 40 - up), (160, 52)], "2b4a78"); B.p([(155, 42 - up), (142, 32 - up), (140, 37 - up), (150, 42 - up)], "2b4a78")
         B.p([(155, 42 - up), (168, 32 - up), (170, 37 - up), (160, 42 - up)], "2b4a78"); B.l([(144, 36 - up), (152, 41 - up)], "4a72a8"); B.l([(166, 36 - up), (158, 41 - up)], "4a72a8")
@@ -284,8 +524,9 @@ def ocean(mode, t):
         B.onto(im, "0d0614"); d = ImageDraw.Draw(im)
         for x in (146, 164, 180): d.line([(x - 5, 56), (x + 7, 56)], fill=rgb("8ac05a"))
     by = 66 + [0, 0, 1, 1, 1, 1, 0, 0][t % 8]
-    K, hy = cat(72, by - 6, mode, t, hat="souwester", tail=0); K.onto(im, FUR[mode]["line"]); whiskers(im, 72, hy, mode)
-    fx, fy = rod(im, (86, by - 13), (122, 24), (132, 64), t, mode); ripples(im, fx, 64, t, "e8f8fc" if day else "8ac05a")
+    K, hy = cat(72, by - 6, mode, t, hat="souwester", tail=0, face=face_at(catch, t)); K.onto(im, FUR[mode]["line"]); whiskers(im, 72, hy, mode)
+    if catch is None:
+        fx, fy = rod(im, (86, by - 13), (122, 24), (132, 64), t, mode); ripples(im, fx, 64, t, "e8f8fc" if day else "8ac05a")
     A = Layer(); A.e(81, by - 17, 90, by - 10, FUR[mode]["mask"]); A.onto(im, FUR[mode]["line"])
     b1, b2, b3, b4 = ("c8452f", "9c2f24", "f4e6d0", "7a4a2c") if day else ("3a3348", "282236", "8a7f98", "1c1628")
     G = Layer(); G.p([(34, by - 11), (110, by - 11), (102, by + 7), (42, by + 7)], b1); G.p([(38, by - 2), (107, by - 2), (102, by + 7), (42, by + 7)], b2)
@@ -302,10 +543,13 @@ def ocean(mode, t):
         d.line([(x, y), (x, min(y + 6, H))], fill=rgb(body)); d.point((x, y), fill=rgb(foam))
         if edge == 1: d.point((x, y + 1), fill=rgb(foam))
         if (x + t * 2) % 17 < 6 and edge > 0.5: d.point((x, y + 4), fill=rgb(light))
+    if catch is not None:
+        haul(im, (86, by - 13), (122, 24), (142, 64), t, mode, catch, False)
+        A.onto(im, FUR[mode]["line"])
     return im
 
 
-def trench(mode, t):
+def trench(mode, t, catch=None):
     day = mode == "fish"
     im = Image.new("RGB", (W, H))
     im = bands(im, ["2f8fb8", "22709e", "185484", "123e6a", "0d2b50", "081c38", "051228"] if day else ["2a1048", "220d3e", "1a0b34", "130828", "0c061c", "070412"], 0, H, 1.0)
@@ -329,23 +573,25 @@ def trench(mode, t):
     P.onto(im)
     # the anglerfish
     gx, gy = 146, 40 + [0, 0, 1, 1, 2, 1, 1, 0][t % 8]
-    glow = np.asarray(im).astype(int); ys, xs = np.mgrid[0:H, 0:W]
+    ys, xs = np.mgrid[0:H, 0:W]
     lx, ly = gx - 28, gy - 14
-    r = np.hypot(xs - lx, ys - ly); rad = 13 + (t % 4 < 2)
-    m = r + BAYER[ys % 4, xs % 4] * 6 < rad
-    glow[m] += (60, 60, 20) if day else (30, 70, 10); im = Image.fromarray(np.clip(glow, 0, 255).astype(np.uint8))
-    G = Layer(); g1, g2, g3 = ("6a4a7c", "4c3460", "8a68a0") if day else ("3c4a34", "28341f", "5c7048")
-    G.l([(gx - 4, gy - 11), (gx - 14, gy - 19), (gx - 24, gy - 19), (gx - 28, gy - 15)], g2, 2)
-    G.p([(gx + 14, gy), (gx + 27, gy - 9), (gx + 24, gy), (gx + 27, gy + 9)], g2); G.e(gx - 17, gy - 13, gx + 17, gy + 13, g1); G.e(gx - 12, gy - 12, gx + 10, gy - 4, g3); G.e(gx - 10, gy - 9, gx + 14, gy + 10, g1)
-    G.p([(gx - 18, gy + 1), (gx - 2, gy + 3), (gx - 4, gy + 9), (gx - 13, gy + 10)], "1a0a18")
-    for i in range(4): G.p([(gx - 16 + i * 4, gy + 1), (gx - 13 + i * 4, gy + 1), (gx - 15 + i * 4, gy + 5)], "f4f0d8")
-    for i in range(3): G.p([(gx - 13 + i * 4, gy + 10), (gx - 10 + i * 4, gy + 10), (gx - 12 + i * 4, gy + 6)], "f4f0d8")
-    G.e(gx - 11, gy - 7, gx - 5, gy - 1, "f8f4d0" if day else "b6ff4a"); G.r(gx - 10, gy - 5, gx - 8, gy - 3, "1a1020"); G.p([(gx + 4, gy + 2), (gx + 11, gy - 1), (gx + 11, gy + 6)], g2)
-    G.onto(im, "120818" if day else "050308")
-    G = Layer(); G.e(lx - 3, ly - 3, lx + 3, ly + 3, "ffe97a" if day else "8dff3a"); G.r(lx - 1, ly - 2, lx, ly - 1, "ffffff"); G.onto(im, "b89020" if day else "2c6a10")
+    if catch is None:  # the anglerfish keeps out of the way of a catch
+        glow = np.asarray(im).astype(int)
+        r = np.hypot(xs - lx, ys - ly); rad = 13 + (t % 4 < 2)
+        m = r + BAYER[ys % 4, xs % 4] * 6 < rad
+        glow[m] += (60, 60, 20) if day else (30, 70, 10); im = Image.fromarray(np.clip(glow, 0, 255).astype(np.uint8))
+        G = Layer(); g1, g2, g3 = ("6a4a7c", "4c3460", "8a68a0") if day else ("3c4a34", "28341f", "5c7048")
+        G.l([(gx - 4, gy - 11), (gx - 14, gy - 19), (gx - 24, gy - 19), (gx - 28, gy - 15)], g2, 2)
+        G.p([(gx + 14, gy), (gx + 27, gy - 9), (gx + 24, gy), (gx + 27, gy + 9)], g2); G.e(gx - 17, gy - 13, gx + 17, gy + 13, g1); G.e(gx - 12, gy - 12, gx + 10, gy - 4, g3); G.e(gx - 10, gy - 9, gx + 14, gy + 10, g1)
+        G.p([(gx - 18, gy + 1), (gx - 2, gy + 3), (gx - 4, gy + 9), (gx - 13, gy + 10)], "1a0a18")
+        for i in range(4): G.p([(gx - 16 + i * 4, gy + 1), (gx - 13 + i * 4, gy + 1), (gx - 15 + i * 4, gy + 5)], "f4f0d8")
+        for i in range(3): G.p([(gx - 13 + i * 4, gy + 10), (gx - 10 + i * 4, gy + 10), (gx - 12 + i * 4, gy + 6)], "f4f0d8")
+        G.e(gx - 11, gy - 7, gx - 5, gy - 1, "f8f4d0" if day else "b6ff4a"); G.r(gx - 10, gy - 5, gx - 8, gy - 3, "1a1020"); G.p([(gx + 4, gy + 2), (gx + 11, gy - 1), (gx + 11, gy + 6)], g2)
+        G.onto(im, "120818" if day else "050308")
+        G = Layer(); G.e(lx - 3, ly - 3, lx + 3, ly + 3, "ffe97a" if day else "8dff3a"); G.r(lx - 1, ly - 2, lx, ly - 1, "ffffff"); G.onto(im, "b89020" if day else "2c6a10")
     # the diver
     cy = 74 + [0, 0, -1, -1, -2, -1, -1, 0][t % 8]
-    K, hy = cat(78, cy, mode, t, tail=0); T = Layer(); s1, s2, s3 = ("e0862e", "b8621e", "f0b060") if day else ("4a4660", "343048", "6a6684")
+    K, hy = cat(78, cy, mode, t, tail=0, face=face_at(catch, t)); T = Layer(); s1, s2, s3 = ("e0862e", "b8621e", "f0b060") if day else ("4a4660", "343048", "6a6684")
     K.onto(im, FUR[mode]["line"])
     T.r(65, cy - 17, 91, cy - 5, s1); T.r(65, cy - 8, 91, cy - 5, s2); T.r(65, cy - 11, 91, cy - 10, "3a2c28"); T.r(76, cy - 12, 80, cy - 9, "ffd23f" if day else "8ab04a")
     T.onto(im, "2a1a1c" if day else "07050f")
@@ -364,8 +610,11 @@ def trench(mode, t):
         bx = 108 + [0, 1, 1, 0, 0, -1, -1, 0][(t + i * 3) % 8]
         if y < 24 or i % 2: d.ellipse((bx - rr, y - rr, bx + rr, y + rr), outline=rgb("cfeef8" if day else "8dff3a"))
     # the line and its hook
-    fx, fy = rod(im, (94, cy - 12), (112, cy - 24), (118, cy - 6), t, mode, sink=True)
-    d = ImageDraw.Draw(im); d.arc((fx - 2, fy - 4, fx + 2, fy + 1), 0, 200, fill=rgb("e0e8ec"))
+    if catch is None:
+        fx, fy = rod(im, (94, cy - 12), (112, cy - 24), (118, cy - 6), t, mode, sink=True)
+        d = ImageDraw.Draw(im); d.arc((fx - 2, fy - 4, fx + 2, fy + 1), 0, 200, fill=rgb("e0e8ec"))
+    else:
+        haul(im, (94, cy - 12), (120, cy - 46), (138, 70), t, mode, catch, True)
     A = Layer(); A.e(89, cy - 16, 97, cy - 9, FUR[mode]["mask"]); A.onto(im, FUR[mode]["line"])
     S = Layer()
     if day:
@@ -376,7 +625,7 @@ def trench(mode, t):
     return im
 
 
-def pond(mode, t):
+def pond(mode, t, catch=None):
     day = mode == "fish"
     im = Image.new("RGB", (W, H))
     im = bands(im, ["7cc8f0", "9ad8f4", "bfe8f4", "e4f6e4"] if day else ["100a26", "181034", "261a40", "343048"], 0, 32)
@@ -424,8 +673,11 @@ def pond(mode, t):
     B.onto(im)
     T = Layer(); T.r(28, 66, 68, 76, "a87a4a" if day else "4a3a4c"); T.e(28, 61, 68, 70, "d8b07a" if day else "6a586a"); T.e(36, 63, 60, 68, "c0925a" if day else "564658"); T.e(42, 64, 54, 67, "d8b07a" if day else "6a586a"); T.r(32, 71, 34, 75, "8a5e36" if day else "382a3a"); T.r(58, 70, 60, 75, "8a5e36" if day else "382a3a")
     T.onto(im, "3a2416" if day else "0c0812")
-    K, hy = cat(48, 66, mode, t, hat="straw"); K.onto(im, FUR[mode]["line"]); whiskers(im, 48, hy, mode)
-    fx, fy = rod(im, (60, 57), (112, 26), (128, 60), t, mode); ripples(im, fx, 60, t, "d8f4f8" if day else "8ab05a")
+    K, hy = cat(48, 66, mode, t, hat="straw", face=face_at(catch, t)); K.onto(im, FUR[mode]["line"]); whiskers(im, 48, hy, mode)
+    if catch is None:
+        fx, fy = rod(im, (60, 57), (112, 26), (128, 60), t, mode); ripples(im, fx, 60, t, "d8f4f8" if day else "8ab05a")
+    else:
+        haul(im, (60, 57), (110, 24), (134, 62), t, mode, catch, False)
     A = Layer(); A.e(56, 54, 65, 61, FUR[mode]["mask"]); A.onto(im, FUR[mode]["line"])
     d = ImageDraw.Draw(im)
     if day:
@@ -444,14 +696,20 @@ def big(im):
     return im.resize((W * ZOOM, H * ZOOM), Image.NEAREST)
 
 
+def write(path, fn, mode, catch):
+    """One GIF: the idle loop (`catch` None) or a catch, both looping, on one shared palette."""
+    frames = [fn(mode, t, catch) for t in range(FRAMES if catch is None else CATCH_FRAMES)]
+    pal = Image.new("RGB", (W, H * len(frames)))
+    for i, f in enumerate(frames): pal.paste(f, (0, i * H))
+    pal = pal.quantize(128, dither=0)
+    q = [big(f).quantize(palette=pal, dither=0) for f in frames]
+    q[0].save(path, save_all=True, append_images=q[1:], duration=MS if catch is None else CATCH_MS, loop=0)
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
-    for name, fn in SCENES.items():
+    for name in sys.argv[2:] or SCENES:
         for mode in ("fish", "fosh"):
-            frames = [big(fn(mode, t)) for t in range(FRAMES)]
-            frames[0].quantize(128, dither=0).save(out / f"{name}-{mode}.png")
-            pal = Image.new("RGB", (W, H * FRAMES))
-            for i, f in enumerate(frames): pal.paste(f.resize((W, H), Image.NEAREST), (0, i * H))
-            pal = pal.quantize(128, dither=0)
-            q = [f.quantize(palette=pal, dither=0) for f in frames]
-            q[0].save(out / f"{name}-{mode}.gif", save_all=True, append_images=q[1:], duration=MS, loop=0)
+            write(out / f"{name}-{mode}.gif", SCENES[name], mode, None)
+            for catch in CATCHES:
+                write(out / f"{name}-{mode}-{catch}.gif", SCENES[name], mode, catch)
