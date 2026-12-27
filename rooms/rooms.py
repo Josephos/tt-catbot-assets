@@ -1,10 +1,13 @@
-"""Pixel art of the cat's other rooms: the tuna shop, the clan bank and the trivia quiz. Needs numpy and Pillow.
+"""Pixel art of the cat's other rooms: the tuna shop, the clan bank, the trivia quiz, the Catsino's tables, a Grind
+Night and a tuna gift. Needs numpy and Pillow.
 
     python rooms.py <outdir> [name ...]      writes <name>.gif (NAMES lists them)
 
-The cat, the sheet and the palette are the fishing window's (../fishing/scenes.py). `shop` and the `bank-<level>` scenes
-are 192x80 blown up five times; the `quiz-<mood>` portraits are 60x60 blown up four times, for Discord's small corner
-picture. The vault has ten pictures, BANK_LEVELS from nothing to all gold. The bot names the files (tt-CAT-bot: features/economy/room_pictures.py and features/trivia/trivia_rules.py).
+The cat, the sheet and the palette are the fishing window's (../fishing/scenes.py). Pictures are 192x80 blown up five
+times, except the `quiz-<mood>` portraits (60x60, four times, for Discord's small corner picture) and the `gift-<size>`
+scenes (128x72, three times). Every one has a `-winter` twin with hats and lights, shown 1 December to 6 January.
+The vault has ten pictures, BANK_LEVELS from nothing to all gold. The bot names the files (tt-CAT-bot:
+ttbot/room_art_rules.py and the feature that shows each).
 A published file is never redrawn under the same name: Discord keeps the copy it fetched for a link.
 """
 import sys
@@ -20,6 +23,7 @@ FRAMES, MS = 8, 160
 INK = "2a1a1c"
 C = FUR["fish"]
 LABELS = ("3f7ab8", "c8452f", "e0a52a", "3f8f5a", "7a4a9c")  # tuna can labels
+WINTER = False  # set by `write` while it draws the December set: hats and lights
 BANK_LEVELS = ("empty", "few", "small", "pile", "stacks", "coins", "treasure", "trophies", "palace", "golden")
 
 
@@ -40,6 +44,13 @@ LETTERS = {
     "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
     "N": ("10001", "11001", "11001", "10101", "10011", "10011", "10001"),
     "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "C": ("01110", "10001", "10000", "10000", "10000", "10001", "01110"),
+    "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
 }
 
 
@@ -53,13 +64,38 @@ def word(d, text, x, y, c, shadow):
                     d.point((px, py), fill=rgb(c))
 
 
+def santa(im, x, hy, k=1.0):
+    """The December hat on a head whose middle is (x, hy)."""
+    if not WINTER:
+        return
+    T = Layer()
+    T.p([(x - 13 * k, hy - 10 * k), (x - 5 * k, hy - 21 * k), (x + 6 * k, hy - 23 * k), (x + 19 * k, hy - 16 * k),
+         (x + 11 * k, hy - 16 * k), (x + 13 * k, hy - 10 * k)], "d8322e")
+    T.r(x - 14 * k, hy - 12 * k, x + 14 * k, hy - 8 * k, "f8f8ff")
+    T.e(x + 16 * k, hy - 19 * k, x + 23 * k, hy - 12 * k, "f8f8ff")
+    T.onto(im, INK)
+
+
+def lights(im, t):
+    """A string of coloured bulbs along the top, December only."""
+    if not WINTER:
+        return
+    d = ImageDraw.Draw(im)
+    for x in range(0, W, 24):
+        d.arc((x, -8, x + 24, 5), 0, 180, fill=rgb("1e4a2a"))
+    for i, x in enumerate(range(6, W, 12)):
+        y = 4 if i % 2 == 0 else 3
+        on = (i + t // 2) % 3
+        d.ellipse((x - 1, y, x + 2, y + 3), fill=rgb(("ff5a5a", "ffd23f", "6ae0ff", "7aff8a")[(i + on) % 4]))
+
+
 def paw(L, x, y):
     L.e(x - 5, y - 3, x + 5, y + 3, C["mask"])
     L.r(x - 3, y - 3, x + 3, y - 3, C["mask2"])
     L.px([(x - 2, y + 2), (x + 2, y + 2)], C["line"])
 
 
-def shop(t):
+def shop(t, mood="open"):
     im = Image.new("RGB", (W, H))
     im = bands(im, ["8a5a36", "95623a", "a36c40", "9a6640"], 0, H, 0.6)
     d = ImageDraw.Draw(im)
@@ -91,13 +127,16 @@ def shop(t):
         d.arc((x, 4, x + 11, 12), 0, 180, fill=rgb("8a2a1e" if i % 2 == 0 else "c4b09a"))
     d.line([(0, 1), (W, 1)], fill=rgb("a82a22"))
     # the shopkeeper, in a paper cap
-    K, hy = cat(96, 70, "fish", t, tail=0)
+    K, hy = cat(96, 70, "fish", t, tail=0, face={"thanks": "happy", "broke": "sad"}.get(mood))
     K.onto(im, C["line"])
     whiskers(im, 96, hy, "fish")
-    P = Layer()
-    P.p([(86, hy - 11), (90, hy - 19), (102, hy - 19), (106, hy - 11)], "ffffff")
-    P.r(87, hy - 13, 105, hy - 12, "3f7ab8")
-    P.onto(im, INK)
+    if WINTER:
+        santa(im, 96, hy)
+    else:
+        P = Layer()
+        P.p([(86, hy - 11), (90, hy - 19), (102, hy - 19), (106, hy - 11)], "ffffff")
+        P.r(87, hy - 13, 105, hy - 12, "3f7ab8")
+        P.onto(im, INK)
     # a bow tie
     B = Layer()
     B.p([(89, hy + 12), (96, hy + 15), (89, hy + 18)], "3f7ab8")
@@ -122,7 +161,7 @@ def shop(t):
     # what stands on the counter: a can pyramid, a bell and the till
     for x, y in ((12, 50), (21, 50), (30, 50), (16, 43), (25, 43)):
         can(d, x, y, LABELS[x % 3])
-    tap = t in (2, 3)
+    tap = t in (2, 3) and mood == "open"
     A = Layer()
     A.d.chord((60, 50, 74, 64), 180, 360, fill=rgb("f2c14e") + (255,))
     A.r(59, 57, 75, 58, "b8862a")
@@ -139,6 +178,25 @@ def shop(t):
     d.line([(63, 53), (65, 51)], fill=rgb("fff3b0"))
     d.line([(144, 41), (147, 41)], fill=rgb("2a5a3a"))
     d.line([(150, 41), (152, 41)], fill=rgb("2a5a3a"))
+    if mood == "thanks":  # the purchase, bagged, and hearts going up
+        B = Layer()
+        B.p([(113, 41), (131, 41), (134, 60), (110, 60)], "d8b07a")
+        B.r(113, 41, 131, 43, "b8905a")
+        B.onto(im, INK)
+        d = ImageDraw.Draw(im)
+        d.ellipse((117, 49, 126, 55), fill=rgb("3f7ab8"))
+        d.polygon([(125, 52), (130, 48), (130, 56)], fill=rgb("3f7ab8"))
+        d.point((119, 51), fill=rgb("ffffff"))
+        for i, x in enumerate((72, 118, 80)):
+            y = 40 - (t + i * 3) % 8 * 3
+            heart(d, x + (t + i) % 2, y, "ff5a7a")
+    if mood == "broke":  # a moth where the money should be
+        d = ImageDraw.Draw(im)
+        mx, my = 122 + (0, 2, 3, 2, 0, -2, -3, -2)[t % 8], 32 + (0, -2, 0, 2, 0, -2, 0, 2)[t % 8]
+        wing = 3 if t % 2 else 1
+        for side in (-1, 1):
+            d.polygon([(mx, my), (mx + side * 5, my - wing), (mx + side * 4, my + 2)], fill=rgb("cfc4b0"), outline=rgb(INK))
+        d.line([(mx, my - 2), (mx, my + 2)], fill=rgb("4a3a2a"))
     # paws on the counter: the left one taps the bell
     F = Layer()
     if tap:  # the arm reaching over
@@ -146,11 +204,18 @@ def shop(t):
     paw(F, 68 if tap else 82, 46 if tap else 58)
     paw(F, 110, 58)
     F.onto(im, INK)
-    if t in (3, 4):
+    if t in (3, 4) and mood == "open":
         d = ImageDraw.Draw(im)
         for a, b in (((58, 47), (54, 44)), ((76, 47), (80, 44)), ((57, 53), (52, 53))):
             d.line([a, b], fill=rgb("fff3b0"))
+    lights(im, t)
     return im
+
+
+def heart(d, x, y, c):
+    d.ellipse((x - 3, y - 2, x, y + 1), fill=rgb(c))
+    d.ellipse((x, y - 2, x + 3, y + 1), fill=rgb(c))
+    d.polygon([(x - 3, y), (x + 3, y), (x, y + 4)], fill=rgb(c))
 
 
 def zed(d, x, y, s, c):
@@ -176,6 +241,8 @@ def sleeping_cat(im, x, base, t, crown=False, snore=-1):
         K.l([(ex - 4, hy + 1), (ex - 2, hy + 3), (ex + 1, hy + 3), (ex + 3, hy + 1)], C["fur"], 1)
     K.onto(im, C["line"])
     whiskers(im, hx, hy, "fish")
+    if not crown:
+        santa(im, hx, hy)
     if crown:
         R = Layer()
         R.p([(hx - 8, hy - 8), (hx - 9, hy - 18), (hx - 4, hy - 13), (hx, hy - 20), (hx + 4, hy - 13), (hx + 9, hy - 18), (hx + 8, hy - 8)], "ffd23f")
@@ -407,6 +474,7 @@ def bank(level, t):
                 can(d, x, y, LABELS[label])
             sparkle(d, 68 + t // 4, 65, "fff3b0", 2 if t % 4 < 2 else 1)
         sleeping_cat(im, cx, floor - 5, t)
+        lights(im, t)
         return im
     golden_cans = level == "golden"
     rows = {"small": (8, 7), "pile": (10, 9, 8, 7), "stacks": (10, 9, 8, 7, 6)}.get(level, (8, 7, 6, 5, 4))
@@ -461,6 +529,8 @@ def bank(level, t):
         x, y = spots[(i * 13 + t // 2 * 7) % len(spots)]
         if (t + i) % 2 == 0:
             sparkle(d, x, y, "fff3b0", 2)
+    if level not in ("palace", "golden"):  # they have a chandelier there already
+        lights(im, t)
     return im
 
 
@@ -506,6 +576,7 @@ def host(t):
     K.onto(im, C["line"])
     whiskers(im, 96, hy, "fish")
     tie(im, hy)
+    santa(im, 96, hy)
     desk(im, "2a5a8a", "f2c14e", ("fff3b0", "7a9ac0"), t)
     F = Layer()
     paw(F, 82, 61)
@@ -526,6 +597,7 @@ def right(t):
     K.onto(im, C["line"])
     whiskers(im, 96, hy, "fish")
     tie(im, hy)
+    santa(im, 96, hy)
     desk(im, "2a5a8a", "f2c14e", ("fff3b0", "ff9ac0", "8fe8ff"), t * 2)
     F = Layer()  # both paws up
     for s in (-1, 1):
@@ -558,6 +630,7 @@ def wrong(t):
     K.onto(im, C["line"])
     whiskers(im, 96, hy, "fish")
     tie(im, hy)
+    santa(im, 96, hy)
     desk(im, "3a3a4c", "8a7464", ("7a2a2a", "3a2a2a"), t)
     F = Layer()
     paw(F, 112, 61)
@@ -579,19 +652,538 @@ def wrong(t):
     return im
 
 
-SHEETS = {"shop": shop, **{f"bank-{level}": (lambda t, level=level: bank(level, t)) for level in BANK_LEVELS}}
-PORTRAITS = {"quiz-host": host, "quiz-right": right, "quiz-wrong": wrong}
-NAMES = tuple(SHEETS) + tuple(PORTRAITS)
+def streak(t):
+    """Three right in a row and more: shades on, the stage on fire."""
+    im = stage(["1a1038", "2a1650", "3a1e68", "2a1650"], (60, 30, 0))
+    flames(im, 66, 126, 66, t, 30)
+    hop = [0, 1, 2, 1, 0, 1, 2, 1][t % 8]
+    K, hy = cat(96, 72 - hop, "fish", t, tail=0)
+    K.onto(im, C["line"])
+    whiskers(im, 96, hy, "fish")
+    shades(im, 96, hy, t)
+    tie(im, hy)
+    santa(im, 96, hy)
+    desk(im, "2a5a8a", "f2c14e", ("ff8a3a", "ffd23f", "ff5a5a"), t * 2)
+    F = Layer()
+    paw(F, 82, 61)
+    paw(F, 110, 61)
+    F.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    for i, (x, y) in enumerate(((74, 24), (118, 34))):
+        if (t // 2 + i) % 2 == 0:
+            sparkle(d, x, y, "ffffff", 3)
+    return im
+
+
+def shades(im, x, hy, t):
+    T = Layer()
+    for s in (-1, 1):
+        T.p([(x + s * 3, hy - 3), (x + s * 17, hy - 3), (x + s * 15, hy + 4), (x + s * 6, hy + 4)], "14101c")
+    T.r(x - 4, hy - 3, x + 4, hy - 2, "14101c")
+    T.onto(im, "e0a52a")
+    d = ImageDraw.Draw(im)
+    for s in (-1, 1):
+        gx = x + s * 10 - 4 + (t % 8)
+        if -5 < gx - (x + s * 10) < 4:
+            d.line([(gx, hy - 1), (gx - 2, hy + 2)], fill=rgb("ffffff"))
+
+
+def flames(im, x0, x1, base, t, height):
+    d = ImageDraw.Draw(im)
+    for i, x in enumerate(range(x0, x1, 7)):
+        h = height - (0, 8, 3, 11, 5, 9, 2, 7)[(t + i * 3) % 8]
+        for c, k in (("e0452a", 1.0), ("ff8a2a", 0.66), ("ffd23f", 0.36)):
+            d.polygon([(x - 5 * k - 1, base), (x + (t + i) % 3 - 1, base - h * k), (x + 5 * k + 1, base)], fill=rgb(c))
+
+
+# ---------------------------------------------------------------- the Catsino
+
+
+def parlour(colours, t):
+    """A curtained room with a lamp, the back of every table."""
+    im = Image.new("RGB", (W, H))
+    im = bands(im, colours, 0, H, 0.6)
+    d = ImageDraw.Draw(im)
+    for x in range(3, W, 11):
+        d.line([(x, 0), (x, H)], fill=rgb(colours[0]), width=2)
+    a = np.asarray(im).astype(int)
+    ys, xs = np.mgrid[0:H, 0:W]
+    m = np.hypot((xs - 96) / 1.6, ys - 40) < 34 + BAYER[ys % 4, xs % 4] * 7
+    a[m] += (30, 22, 8)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def felt(im, top=58):
+    T = Layer()
+    T.r(0, top, W, H, "1f7a4a")
+    T.r(0, top, W, top + 4, "7a4a2c")
+    T.r(0, top + 5, W, top + 5, "145a34")
+    T.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    d.line([(0, top + 1), (W, top + 1)], fill=rgb("c89560"))
+    d.arc((30, top + 6, 162, top + 42), 180, 360, fill=rgb("e0c25a"))
+
+
+def chips(d, x, base, n, c):
+    for i in range(n):
+        y = base - i * 3
+        d.ellipse((x - 5, y - 2, x + 5, y + 2), fill=rgb(c), outline=rgb(INK))
+        d.line([(x - 2, y - 1), (x + 2, y - 1)], fill=rgb("ffffff"))
+
+
+def card(d, x, y, pip):
+    d.rectangle((x, y, x + 9, y + 13), fill=rgb("ffffff"), outline=rgb(INK))
+    heart(d, x + 5, y + 5, pip)
+
+
+def dealer(im, x, y, t, face=None, paws=True):
+    """The cat in a dealer's eyeshade, sitting behind a table."""
+    K, hy = cat(x, y, "fish", t, tail=0, face=face)
+    K.onto(im, C["line"])
+    whiskers(im, x, hy, "fish")
+    B = Layer()
+    B.p([(x - 7, hy + 13), (x, hy + 16), (x - 7, hy + 19)], "d8322e")
+    B.p([(x + 7, hy + 13), (x, hy + 16), (x + 7, hy + 19)], "d8322e")
+    B.r(x - 1, hy + 15, x + 1, hy + 17, "a82a22")
+    B.onto(im, INK)
+    if WINTER:
+        santa(im, x, hy)
+    else:
+        V = Layer()
+        V.d.chord((x - 17, hy - 19, x + 17, hy - 1), 180, 360, fill=rgb("2f9a5a") + (190,))
+        V.r(x - 18, hy - 11, x + 18, hy - 9, "145a34")
+        V.onto(im, INK)
+    return hy
+
+
+def hands(im, at):
+    F = Layer()
+    for x, y in at:
+        paw(F, x, y)
+    F.onto(im, INK)
+
+
+def sign(im, text, x, y, t):
+    d = ImageDraw.Draw(im)
+    w = len(text) * 7 - 2
+    d.rectangle((x - 4, y - 3, x + w + 4, y + 10), fill=rgb("3a1430"), outline=rgb("ffd23f"))
+    word(d, text, x, y, "ffd23f" if t % 8 < 6 else "fff3b0", "a8322e")
+    for i, bx in enumerate(range(x - 4, x + w + 5, 5)):
+        for by in (y - 3, y + 10):
+            d.point((bx, by), fill=rgb("ffffff" if (i + t // 2) % 2 else "e0a52a"))
+
+
+VELVET = ["4a1430", "5a1a3a", "6a2244", "5a1a3a"]
+
+
+def casino(t, mood):
+    """The lobby: the dealer at the table, and what today has been like for the player."""
+    if mood == "break":
+        im = parlour(["14182a", "1a1e34", "20243e", "1a1e34"], t)
+        sign(im, "CLOSED", 14, 8, 0)
+        felt(im, 62)
+        sleeping_cat(im, 100, 66, t)
+        lights(im, t)
+        return im
+    im = parlour(VELVET, t)
+    sign(im, "CATSINO", 8, 9, t)
+    hy = dealer(im, 100, 70, t, face={"up": "sad"}.get(mood))
+    felt(im)
+    d = ImageDraw.Draw(im)
+    if mood == "up":  # the player is winning: the chips have left the dealer's side
+        for x, n, c in ((22, 7, "d8322e"), (34, 9, "2f7ae0"), (46, 6, "e0a52a"), (58, 8, "1f1f2a")):
+            chips(d, x, 75, n, c)
+        chips(d, 160, 73, 1, "d8322e")
+        sparkle(d, (22, 34, 46, 58)[t // 2 % 4], 52, "ffffff", 2)
+        hands(im, ((86, 59), (114, 59)))
+    elif mood == "down":  # a consolation can, pushed across the felt
+        slide = (0, 1, 2, 4, 6, 7, 7, 7)[t % 8]
+        can(d, 62 - slide * 2, 66, "3f7ab8")
+        for x, n, c in ((150, 7, "d8322e"), (163, 9, "2f7ae0"), (176, 6, "e0a52a")):
+            chips(d, x, 74, n, c)
+        hands(im, ((80 - slide * 2, 67), (114, 59)))
+        heart(d, 132, 26 - t % 8 // 2, "ff5a7a")
+    else:
+        for i, x in enumerate((36, 49, 62)):
+            card(d, x, 63 - (2 if (t // 2) % 3 == i else 0), "d8322e" if i != 1 else "1f1f2a")
+        for x, n, c in ((142, 4, "d8322e"), (155, 6, "2f7ae0"), (168, 3, "e0a52a")):
+            chips(d, x, 73, n, c)
+        hands(im, ((86, 59), (114, 59)))
+    lights(im, t)
+    return im
+
+
+def symbol(d, x, y, kind):
+    if kind == "can":
+        can(d, x - 4, y - 3, "3f7ab8")
+    elif kind == "fish":
+        d.ellipse((x - 4, y - 3, x + 3, y + 3), fill=rgb("e0782a"))
+        d.polygon([(x + 2, y), (x + 5, y - 3), (x + 5, y + 3)], fill=rgb("e0782a"))
+        d.point((x - 2, y - 1), fill=rgb(INK))
+    elif kind == "heart":
+        heart(d, x, y - 1, "d8322e")
+    else:
+        gem(d, x, y - 1, "sapphire", 4)
+
+
+def slots(t, win):
+    im = parlour(VELVET, t)
+    hy = dealer(im, 50, 70, t, face="wow" if win else None)
+    felt(im, 62)
+    M = Layer()
+    M.r(94, 10, 168, 66, "c8323a")
+    M.r(98, 4, 164, 12, "e0a52a")
+    M.r(100, 20, 162, 46, "2a1420")
+    M.r(94, 52, 168, 56, "8a1e2a")
+    M.r(169, 26, 172, 46, "c4d0dc")
+    M.e(166, 18 + (6 if t < 2 and not win else 0), 175, 27 + (6 if t < 2 and not win else 0), "d8322e")
+    M.r(116, 58, 146, 62, "2a1420")
+    M.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    kinds = ("can", "fish", "heart", "gem")
+    for i in range(3):
+        x = 102 + i * 20
+        d.rectangle((x, 22, x + 18, 44), fill=rgb("f8f0e0"))
+        if win:
+            symbol(d, x + 9, 33, "fish")
+        else:
+            for k in range(-1, 3):
+                y = 27 + k * 11 + (t * 5 + i * 3) % 11
+                if 25 <= y <= 41:
+                    symbol(d, x + 9, y, kinds[(k - (t * 5 + i * 3) // 11 + i) % 4])
+    for i, x in enumerate(range(100, 165, 8)):
+        d.rectangle((x, 6, x + 2, 9), fill=rgb("fff3b0" if (i + t) % 2 else "c8323a"))
+    hands(im, ((36, 62), (64, 62)))
+    d = ImageDraw.Draw(im)
+    if win:
+        coins(d, 131, H, 34, 12, seed=2)
+        rng = np.random.default_rng(6)
+        for i in range(18):
+            x, y0 = int(rng.integers(112, 150)), int(rng.integers(0, 24))
+            coin(d, x + (i % 3 - 1) * 6, 52 + (y0 + t * 3) % 24)
+        for x, y in ((90, 16), (180, 40), (20, 22), (84, 42)):
+            if (t + x) % 4 < 2:
+                sparkle(d, x, y, "fff3b0", 3)
+    lights(im, t)
+    return im
+
+
+def big_coin(im, x, y, turn, face):
+    w = (10, 8, 4, 1, 4, 8, 10, 8)[turn % 8]
+    T = Layer()
+    T.e(x - w, y - 10, x + w, y + 10, "ffd23f")
+    if w > 3:
+        T.e(x - w + 2, y - 8, x + w - 2, y + 8, "f2b630")
+    T.onto(im, INK)
+    if w >= 8 and face:
+        d = ImageDraw.Draw(im)
+        d.ellipse((x - 5, y - 3, x + 2, y + 3), fill=rgb("9a6a10"))
+        d.polygon([(x + 1, y), (x + 5, y - 4), (x + 5, y + 4)], fill=rgb("9a6a10"))
+        d.point((x - 3, y - 1), fill=rgb("fff3b0"))
+
+
+def flip(t, win):
+    im = parlour(["14304a", "1a3c5a", "20486a", "1a3c5a"], t)
+    hy = dealer(im, 76, 70, t, face="happy" if win else None)
+    felt(im)
+    d = ImageDraw.Draw(im)
+    for x, n, c in ((20, 4, "d8322e"), (33, 6, "e0a52a")):
+        chips(d, x, 73, n, c)
+    if win:
+        big_coin(im, 140, 46, 0, True)
+        hands(im, ((56, 48 - (t % 4 < 2) * 3), (90, 59)))
+        d = ImageDraw.Draw(im)
+        for i, (x, y) in enumerate(((122, 26), (160, 34), (152, 62), (118, 56), (140, 22))):
+            if (t // 2 + i) % 2 == 0:
+                sparkle(d, x, y, "fff3b0", 3)
+        coins(d, 172, H, 14, 10, seed=4)
+    else:
+        arc = (52, 34, 20, 12, 10, 12, 20, 34)[t % 8]
+        big_coin(im, 130, arc, t, True)
+        d = ImageDraw.Draw(im)
+        for k in range(3):
+            d.line([(126 + k * 4, arc + 14), (126 + k * 4, arc + 20)], fill=rgb("8fd4f0"))
+        hands(im, ((62, 59), (104, 56 - (4 if t % 8 in (0, 1) else 0))))
+    lights(im, t)
+    return im
+
+
+def lottery(t):
+    im = parlour(["1a3a2a", "20482f", "265636", "20482f"], t)
+    hy = dealer(im, 56, 70, t)
+    felt(im, 62)
+    S = Layer()
+    S.p([(122, 70), (130, 54), (154, 54), (162, 70)], "8a5230")
+    S.e(116, 6, 168, 58, "bfe8f4")
+    S.e(119, 9, 165, 55, "2a4a5a")
+    S.r(136, 2, 148, 7, "e0a52a")
+    S.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(9)
+    colours = ("d8322e", "2f7ae0", "ffd23f", "1f9a5a", "c87ae0", "ff8a2a")
+    for i in range(16):
+        ang, r = rng.random() * 6.283, rng.random() * 17
+        speed = 1 + i % 2
+        a = ang + t * 6.283 / 8 * speed
+        x, y = 142 + r * np.cos(a), 34 + r * np.sin(a)
+        d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=rgb(colours[i % 6]), outline=rgb(INK))
+        d.point((x - 1, y - 1), fill=rgb("ffffff"))
+    d.arc((121, 11, 163, 53), 190, 250, fill=rgb("ffffff"), width=2)
+    T = Layer()  # the ticket it holds up
+    bob = (0, 0, 1, 1, 0, 0, -1, -1)[t % 8]
+    T.r(80, 46 + bob, 100, 58 + bob, "ffe9a8")
+    T.r(83, 49 + bob, 97, 50 + bob, "c8452f")
+    T.r(83, 53 + bob, 92, 54 + bob, "7a6a4a")
+    T.onto(im, INK)
+    hands(im, ((42, 62), (80, 57 + bob)))
+    lights(im, t)
+    return im
+
+
+def wheel(t):
+    im = parlour(["2a1a4a", "342258", "3e2a66", "342258"], t)
+    hy = dealer(im, 54, 70, t, face="happy" if t % 8 in (6, 7) else None)
+    felt(im, 66)
+    d = ImageDraw.Draw(im)
+    cx, cy, r = 138, 38, 32
+    d.ellipse((cx - r - 3, cy - r - 3, cx + r + 3, cy + r + 3), fill=rgb("e0a52a"), outline=rgb(INK))
+    colours = ("d8322e", "f4e6d0", "2f7ae0", "ffd23f", "1f9a5a", "f4e6d0", "c87ae0", "ff8a2a")
+    turn = t * 45 / 4
+    for i, c in enumerate(colours):
+        d.pieslice((cx - r, cy - r, cx + r, cy + r), turn + i * 45, turn + (i + 1) * 45, fill=rgb(c), outline=rgb(INK))
+    d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=rgb("ffd23f"), outline=rgb(INK))
+    for k in range(12):
+        a = k * np.pi / 6
+        d.point((cx + (r + 1) * np.cos(a), cy + (r + 1) * np.sin(a)), fill=rgb("ffffff" if (k + t) % 2 else "7a4a10"))
+    d.polygon([(cx - 5, 1), (cx + 5, 1), (cx, 11 + (t % 2))], fill=rgb("ffffff"), outline=rgb(INK))
+    hands(im, ((40, 66), (92, 46)))
+    T = Layer()
+    T.l([(66, 60), (80, 52), (90, 47)], C["mask"], 5)
+    T.onto(im, INK)
+    hands(im, ((93, 45),))
+    lights(im, t)
+    return im
+
+
+# ---------------------------------------------------------------- Grind Nights
+
+
+def gamer(t, mood):
+    """The cat at its keyboard: warming up, busy, on fire, or asleep on it when the grind is over."""
+    colours = {"warm": ["101830", "16203c", "1c2848", "16203c"], "busy": ["14143a", "1c1a4a", "24205a", "1c1a4a"],
+               "fire": ["3a0e14", "4c141a", "5e1a20", "4c141a"], "over": ["0c1020", "101428", "141830", "101428"]}[mood]
+    im = Image.new("RGB", (W, H))
+    im = bands(im, colours, 0, H, 0.6)
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(12)
+    d.rectangle((8, 6, 52, 34), fill=rgb("060a18"), outline=rgb("4a5270"))  # the night outside
+    for i in range(14):
+        x, y = int(rng.integers(10, 51)), int(rng.integers(8, 32))
+        if (i + t) % 8:
+            d.point((x, y), fill=rgb("d8d0ff"))
+    d.ellipse((38, 10, 46, 18), fill=rgb("f4ecc0"))
+    d.line([(30, 6), (30, 34)], fill=rgb("4a5270"))
+    if mood == "fire":
+        flames(im, 62, 138, 62, t, 52)
+    screen = {"warm": "2a5a8a", "busy": "3a7ac0", "fire": "e0702a", "over": "2a6a4a"}[mood]
+    if mood == "over":
+        felt_desk(im)
+        monitor(im, 156, 22, screen, mood, t)
+        keyboard(im, 66, 66, t, mood)
+        sleeping_cat(im, 92, 70, t)
+        lights(im, t)
+        return im
+    face = "wow" if mood == "fire" else None
+    K, hy = cat(92, 70, "fish", t if mood != "busy" else t * 2, tail=0, face=face)
+    K.onto(im, C["line"])
+    whiskers(im, 92, hy, "fish")
+    H_ = Layer()  # the headset
+    H_.d.arc((92 - 22, hy - 19, 92 + 22, hy + 14), 190, 350, fill=rgb("22262e") + (255,), width=3)
+    for side in (-1, 1):
+        H_.e(92 + side * 21 - 4, hy - 4, 92 + side * 21 + 4, hy + 8, "d8322e" if mood == "fire" else "3f7ab8")
+    H_.l([(71, hy + 6), (76, hy + 14), (83, hy + 15)], "22262e", 2)
+    H_.onto(im, INK)
+    santa(im, 92, hy)
+    felt_desk(im)
+    monitor(im, 156, 22, screen, mood, t)
+    keyboard(im, 68, 66, t, mood)
+    rate = {"warm": 4, "busy": 2, "fire": 1}[mood]
+    left, right_ = (t // rate) % 2 * 3, (t // rate + 1) % 2 * 3
+    hands(im, ((80, 62 + left), (104, 62 + right_)))
+    d = ImageDraw.Draw(im)
+    mugs = {"warm": 1, "busy": 2, "fire": 4}[mood]
+    for i in range(mugs):
+        mug(d, 14 + i * 11 if i < 3 else 20, 60 if i < 3 else 49, t + i)
+    if mood != "warm":
+        for side in (-1, 1):
+            for k in range(2 if mood == "busy" else 3):
+                x = 92 + side * (28 + k * 3)
+                y = 62 + k * 4 - (t % 2)
+                d.line([(x, y), (x + side * 4, y - 2)], fill=rgb("fff3b0"))
+    if mood == "fire":
+        for x, y in ((64, 14), (124, 10)):
+            if (t + x) % 4 < 2:
+                sparkle(d, x, y, "ffd23f", 3)
+    lights(im, t)
+    return im
+
+
+def felt_desk(im):
+    T = Layer()
+    T.r(0, 63, W, H, "6a4228")
+    T.r(0, 63, W, 66, "a8704a")
+    T.onto(im, INK)
+
+
+def monitor(im, x, y, colour, mood, t):
+    T = Layer()
+    T.r(x - 26, y - 4, x + 26, y + 32, "22262e")
+    T.r(x - 3, y + 33, x + 3, y + 40, "22262e")
+    T.r(x - 12, y + 40, x + 12, y + 43, "22262e")
+    T.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    d.rectangle((x - 23, y - 1, x + 23, y + 29), fill=rgb(colour))
+    if mood == "over":  # the trophy screen
+        d.chord((x - 7, y + 2, x + 7, y + 18), 0, 180, fill=rgb("ffd23f"))
+        d.rectangle((x - 7, y + 6, x + 7, y + 10), fill=rgb("ffd23f"))
+        d.rectangle((x - 1, y + 18, x + 1, y + 22), fill=rgb("e0a52a"))
+        d.rectangle((x - 6, y + 22, x + 6, y + 24), fill=rgb("f2b630"))
+        return
+    rng = np.random.default_rng(3)  # a map with territory on it, more of it ours the harder the grind
+    share = {"warm": 0.3, "busy": 0.55, "fire": 0.85}[mood]
+    for i in range(44):
+        px, py = int(rng.integers(x - 21, x + 18)), int(rng.integers(y + 1, y + 25))
+        ours = rng.random() < share
+        grow = (t + i) % 8 == 0
+        d.rectangle((px, py, px + 3 + grow, py + 2 + grow), fill=rgb(("ffd23f" if ours else "9aa4b8")))
+
+
+def keyboard(im, x, y, t, mood):
+    T = Layer()
+    T.p([(x, y), (x + 50, y), (x + 54, y + 10), (x - 4, y + 10)], "2a2e3a")
+    T.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    for row in range(3):
+        for i in range(12):
+            lit = mood in ("busy", "fire") and (i * 5 + row * 3 + t * 3) % 11 == 0
+            c = ("ff8a3a" if mood == "fire" else "8fe8ff") if lit else "8a92a8"
+            d.rectangle((x + 1 + i * 4, y + 2 + row * 3, x + 3 + i * 4, y + 3 + row * 3), fill=rgb(c))
+
+
+def mug(d, x, y, t):
+    d.rectangle((x, y, x + 7, y + 9), fill=rgb("f4e6d0"), outline=rgb(INK))
+    d.arc((x + 5, y + 2, x + 11, y + 7), 270, 90, fill=rgb("f4e6d0"))
+    d.rectangle((x + 1, y + 3, x + 6, y + 4), fill=rgb("c8452f"))
+    for k in range(2):
+        d.point((x + 2 + k * 3 + (t // 2 + k) % 2, y - 2 - (t + k) % 3), fill=rgb("cfd8e8"))
+
+
+# ---------------------------------------------------------------- tuna gifts
+
+
+def gift(t, size):
+    """A tuna gift on its way: one can, a crate of them, or a whole delivery."""
+    im = Image.new("RGB", (W, H))
+    colours = {"small": ["f0a0b0", "f4b0bc", "f8c0c8", "f4b0bc"], "big": ["7ab8e8", "8cc4ee", "9ed0f4", "8cc4ee"],
+               "huge": ["5a2a7a", "6c328c", "7e3a9e", "6c328c"]}[size]
+    im = bands(im, colours, 0, H, 0.6)
+    d = ImageDraw.Draw(im)
+    for i in range(18):  # polka dots drifting down
+        x, y = 34 + i * 37 % 124, 14 + (i * 23 + t * 2) % 60
+        d.ellipse((x, y, x + 2, y + 2), fill=rgb("ffffff" if size != "huge" else "ffd23f"))
+    d.rectangle((0, 66, W, H), fill=rgb("c89560"))
+    d.line([(0, 66), (W, 66)], fill=rgb("8a5a36"))
+    hop = (0, 1, 2, 1, 0, 1, 2, 1)[t % 8]
+    K, hy = cat(64, 70 - (hop if size == "huge" else 0), "fish", t, tail=1, face="happy" if size != "small" else None)
+    K.onto(im, C["line"])
+    whiskers(im, 64, hy, "fish")
+    santa(im, 64, hy)
+    d = ImageDraw.Draw(im)
+    if size == "small":
+        x = 102 + (0, 1, 2, 3, 3, 2, 1, 0)[t % 8]
+        B = Layer()
+        B.r(x - 11, 56, x + 11, 70, "a9b6c0")
+        B.e(x - 11, 52, x + 11, 60, "e8f0f4")
+        B.r(x - 11, 61, x + 11, 66, "3f7ab8")
+        B.onto(im, INK)
+        ribbon(im, x, 53)
+        hands(im, ((x - 12, 66), (54, 66)))
+    else:
+        B = Layer()
+        B.r(90, 50, 138, 74, "b07a4a")
+        B.r(90, 50, 138, 53, "c89560")
+        B.r(90, 70, 138, 74, "8a5a36")
+        B.onto(im, INK)
+        d = ImageDraw.Draw(im)
+        for i in range(4):
+            can(d, 95 + i * 10, 43, LABELS[i])
+        for i in range(3):
+            can(d, 100 + i * 10, 36, LABELS[i + 1])
+        d.rectangle((111, 50, 117, 74), fill=rgb("d8322e"))
+        ribbon(im, 114, 49)
+        if size == "huge":
+            d = ImageDraw.Draw(im)
+            for bx, n in ((142, 4), (152, 6), (34, 3)):
+                for r in range(n):
+                    can(d, bx, 66 - 7 * (r + 1) + 6, LABELS[(r + bx) % 5])
+            rng = np.random.default_rng(8)
+            for i in range(14):
+                x, y0 = int(rng.integers(88, 156)), int(rng.integers(0, 60))
+                can(d, x, 10 + (y0 + t * 60 // 8) % 60, LABELS[i % 5]) if i < 6 else heart(d, x, 14 + (y0 + t * 60 // 8) % 44, "ff5a7a")
+        hands(im, ((90, 62), (54, 66)))
+    d = ImageDraw.Draw(im)
+    heart(d, 92, 24 - t % 8, "e0305a")
+    if t % 4 < 2:
+        sparkle(d, 126, 30, "ffffff", 3)
+    return im
+
+
+def ribbon(im, x, y):
+    T = Layer()
+    T.p([(x, y), (x - 10, y - 7), (x - 9, y + 2)], "d8322e")
+    T.p([(x, y), (x + 10, y - 7), (x + 9, y + 2)], "d8322e")
+    T.r(x - 2, y - 3, x + 2, y + 1, "a82a22")
+    T.onto(im, INK)
+
+
+# ---------------------------------------------------------------- what is written
+
+# name -> (a function of the frame number, the window on the sheet or None for all of it, the blow-up)
+GIFT_BOX = (32, 8, 160, 80)
+PICTURES = {
+    **{name: (lambda t, mood=mood: shop(t, mood), None, ZOOM)
+       for name, mood in (("shop", "open"), ("shop-thanks", "thanks"), ("shop-broke", "broke"))},
+    **{f"bank-{level}": (lambda t, level=level: bank(level, t), None, ZOOM) for level in BANK_LEVELS},
+    **{f"quiz-{mood}": (fn, BOX, QUIZ_ZOOM)
+       for mood, fn in (("host", host), ("right", right), ("streak", streak), ("wrong", wrong))},
+    **{f"casino-{mood}": (lambda t, mood=mood: casino(t, mood), None, ZOOM) for mood in ("lobby", "up", "down", "break")},
+    "casino-slots": (lambda t: slots(t, False), None, ZOOM),
+    "casino-slots-win": (lambda t: slots(t, True), None, ZOOM),
+    "casino-flip": (lambda t: flip(t, False), None, ZOOM),
+    "casino-flip-win": (lambda t: flip(t, True), None, ZOOM),
+    "casino-lottery": (lottery, None, ZOOM),
+    "casino-wheel": (wheel, None, ZOOM),
+    **{f"grind-{mood}": (lambda t, mood=mood: gamer(t, mood), None, ZOOM) for mood in ("warm", "busy", "fire", "over")},
+    **{f"gift-{size}": (lambda t, size=size: gift(t, size), GIFT_BOX, 3) for size in ("small", "big", "huge")},
+}
+NAMES = tuple(f"{name}{season}" for season in ("", "-winter") for name in PICTURES)
+
+
+def frames_of(name):
+    """The frames of `name` at sheet size, and their blow-up."""
+    global WINTER
+    WINTER = name.endswith("-winter")
+    fn, box, zoom = PICTURES[name.removesuffix("-winter")]
+    try:
+        frames = [fn(t) for t in range(FRAMES)]
+    finally:
+        WINTER = False
+    return [f.crop(box) for f in frames] if box else frames, zoom
 
 
 def write(path, name):
     """One looping GIF on one shared palette."""
-    if name in PORTRAITS:
-        frames = [PORTRAITS[name](t).crop(BOX) for t in range(FRAMES)]
-        zoom = QUIZ_ZOOM
-    else:
-        frames = [SHEETS[name](t) for t in range(FRAMES)]
-        zoom = ZOOM
+    frames, zoom = frames_of(name)
     w, h = frames[0].size
     pal = Image.new("RGB", (w, h * len(frames)))
     for i, f in enumerate(frames):
