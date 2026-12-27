@@ -4,7 +4,7 @@
 
 The cat, the sheet and the palette are the fishing window's (../fishing/scenes.py). `shop` and the `bank-<level>` scenes
 are 192x80 blown up five times; the `quiz-<mood>` portraits are 60x60 blown up four times, for Discord's small corner
-picture. The bot names the files (tt-CAT-bot: features/economy/room_pictures.py and features/trivia/trivia_rules.py).
+picture. The vault has ten pictures, BANK_LEVELS from nothing to all gold. The bot names the files (tt-CAT-bot: features/economy/room_pictures.py and features/trivia/trivia_rules.py).
 A published file is never redrawn under the same name: Discord keeps the copy it fetched for a link.
 """
 import sys
@@ -20,7 +20,7 @@ FRAMES, MS = 8, 160
 INK = "2a1a1c"
 C = FUR["fish"]
 LABELS = ("3f7ab8", "c8452f", "e0a52a", "3f8f5a", "7a4a9c")  # tuna can labels
-BANK_LEVELS = ("empty", "low", "half", "high", "full")
+BANK_LEVELS = ("empty", "few", "small", "pile", "stacks", "coins", "treasure", "trophies", "palace", "golden")
 
 
 def can(d, x, y, label, lid="e8f0f4"):
@@ -160,7 +160,7 @@ def zed(d, x, y, s, c):
         d.line([(x + dx, y + s + dy), (x + s + dx, y + s + dy)], fill=rgb(col))
 
 
-def sleeping_cat(im, x, base, t):
+def sleeping_cat(im, x, base, t, crown=False, snore=-1):
     """The same Siamese curled up and asleep; (x, base) is the middle of what it lies on."""
     breathe = 1 if t % 8 in (4, 5, 6, 7) else 0
     B = Layer()
@@ -176,6 +176,13 @@ def sleeping_cat(im, x, base, t):
         K.l([(ex - 4, hy + 1), (ex - 2, hy + 3), (ex + 1, hy + 3), (ex + 3, hy + 1)], C["fur"], 1)
     K.onto(im, C["line"])
     whiskers(im, hx, hy, "fish")
+    if crown:
+        R = Layer()
+        R.p([(hx - 8, hy - 8), (hx - 9, hy - 18), (hx - 4, hy - 13), (hx, hy - 20), (hx + 4, hy - 13), (hx + 9, hy - 18), (hx + 8, hy - 8)], "ffd23f")
+        R.r(hx - 8, hy - 10, hx + 8, hy - 8, "e0a52a")
+        R.r(hx - 1, hy - 13, hx + 1, hy - 11, "d8432f")
+        R.px([(hx - 5, hy - 9), (hx + 5, hy - 9)], "8fe8ff")
+        R.onto(im, INK)
     T = Layer()
     tip = 1 if t % 8 in (1, 2) else 0
     pts = [(x + 26, base - 9), (x + 27, base - 3), (x + 18, base - 1), (x + 4, base - 1 - tip)]
@@ -187,55 +194,201 @@ def sleeping_cat(im, x, base, t):
     d = ImageDraw.Draw(im)
     for i in range(3):  # Z z z
         step = (t + i * 8 / 3) % 8
-        zed(d, int(hx - 24 - step * 1.5), int(base - 23 - step * 1.6), 2 + int(step // 3), "e8f4ff")
+        zed(d, int(hx + snore * (24 + step * 1.5)), int(base - 23 - step * 1.6), 2 + int(step // 3), "e8f4ff")
 
 
-def pile(d, cx, floor, rows):
+def pile(d, cx, floor, rows, labels=LABELS, lid="e8f0f4"):
     """Cans stacked in rows (widest first), centred on `cx`; returns the top of the stack and the cans' corners."""
     corners = []
     for r, n in enumerate(rows):
         x0 = cx - n * 10 // 2
         y = floor - 7 * (r + 1)
         for i in range(n):
-            can(d, x0 + i * 10, y, LABELS[(i + r * 3) % len(LABELS)])
+            can(d, x0 + i * 10, y, labels[(i + r * 3) % len(labels)], lid)
             corners.append((x0 + i * 10, y))
     return floor - 7 * len(rows), corners
 
 
-def bank(level, t):
-    im = Image.new("RGB", (W, H))
-    im = bands(im, ["2a3248", "333d56", "3c4762", "354058"], 0, 66, 0.7)
+def coin(d, x, y):
+    d.ellipse((x, y, x + 5, y + 3), fill=rgb("ffd23f"), outline=rgb("9a6a10"))
+    d.point((x + 2, y + 1), fill=rgb("fff3b0"))
+
+
+def coins(d, cx, floor, half, high, seed=3):
+    """A mound of gold coins `half` wide to each side of `cx` and `high` tall."""
+    rng = np.random.default_rng(seed)
+    for row in range(high // 2 + 1):
+        y = floor - 3 - row * 2
+        w = max(int(half * (1 - row / (high / 2 + 1))), 2)
+        for x in range(cx - w, cx + w - 2, 4):
+            coin(d, x + int(rng.integers(-1, 2)), y + int(rng.integers(0, 2)))
+
+
+GEMS = {"ruby": ("d8324a", "ff9aa8"), "sapphire": ("2f7ae0", "9ad0ff"), "emerald": ("1f9a5a", "8ff0b0"), "diamond": ("9fdcf0", "ffffff")}
+
+
+def gem(d, x, y, kind, r=3):
+    body, shine = GEMS[kind]
+    d.polygon([(x - r, y), (x - r // 2, y - r + 1), (x + r // 2, y - r + 1), (x + r, y), (x, y + r)], fill=rgb(body), outline=rgb(INK))
+    d.line([(x - r // 2, y - 1), (x, y - 1)], fill=rgb(shine))
+
+
+def chest(im, x, y):
+    """An open treasure chest, 26 wide; (x, y) is the top left corner of its box."""
+    T = Layer()
+    T.p([(x, y), (x + 2, y - 11), (x + 24, y - 11), (x + 26, y)], "6a3a1c")
+    T.r(x + 3, y - 9, x + 23, y - 3, "3a1e0e")
+    T.r(x, y, x + 26, y + 13, "8a5230")
+    T.onto(im, INK)
     d = ImageDraw.Draw(im)
-    for row, y in enumerate(range(0, 66, 11)):  # stone blocks
-        d.line([(0, y), (W, y)], fill=rgb("222a3c"))
-        for x in range((row % 2) * 12, W, 24):
-            d.line([(x, y), (x, y + 11)], fill=rgb("222a3c"))
-    d.rectangle((0, 66, W, H), fill=rgb("5a4a42"))
-    d.line([(0, 66), (W, 66)], fill=rgb("8a7464"))
+    for i in range(14):  # what spills over the edge
+        coin(d, x + 1 + (i * 7) % 20, y - 4 + (i * 3) % 5)
+    gem(d, x + 8, y - 3, "ruby")
+    gem(d, x + 18, y - 4, "emerald")
+    T = Layer()
+    T.r(x, y + 1, x + 26, y + 3, "e0a52a")
+    for bx in (x + 2, x + 22):
+        T.r(bx, y + 1, bx + 2, y + 13, "e0a52a")
+    T.r(x + 11, y + 3, x + 15, y + 8, "ffd23f")
+    T.r(x + 13, y + 5, x + 13, y + 6, INK)
+    T.onto(im)
+
+
+def bar(d, x, y):
+    """A gold bar 12 wide and 6 high."""
+    d.polygon([(x + 2, y), (x + 9, y), (x + 11, y + 5), (x, y + 5)], fill=rgb("f2b630"), outline=rgb("7a4a10"))
+    d.line([(x + 3, y + 1), (x + 8, y + 1)], fill=rgb("fff0a0"))
+
+
+def bars(d, x, floor, rows):
+    for r in range(rows):
+        for i in range(rows - r):
+            bar(d, x + r * 6 + i * 12, floor - 6 * (r + 1))
+
+
+def fish_statue(im, x, y):
+    """A golden fish on a stone plinth; (x, y) is the middle of the plinth's top."""
+    T = Layer()
+    T.r(x - 9, y, x + 9, y + 3, "c4d0dc")
+    T.r(x - 7, y + 4, x + 7, y + 16, "8a9aac")
+    T.r(x - 10, y + 17, x + 10, y + 19, "c4d0dc")
+    T.r(x - 1, y - 4, x + 1, y - 1, "b8862a")
+    T.e(x - 8, y - 16, x + 7, y - 4, "ffd23f")
+    T.p([(x + 5, y - 10), (x + 12, y - 16), (x + 12, y - 4)], "f2b630")
+    T.p([(x - 3, y - 15), (x + 2, y - 20), (x + 4, y - 15)], "f2b630")
+    T.r(x - 5, y - 12, x - 4, y - 11, INK)
+    T.l([(x - 1, y - 14), (x + 1, y - 10), (x - 1, y - 6)], "b8862a")
+    T.onto(im, INK)
+
+
+def cup(im, x, y):
+    """A trophy cup on a shelf; (x, y) is the middle of the shelf's top."""
+    T = Layer()
+    T.r(x - 12, y, x + 12, y + 2, "c89560")
+    T.r(x - 10, y + 3, x - 8, y + 6, "6a4228")
+    T.r(x + 8, y + 3, x + 10, y + 6, "6a4228")
+    T.d.arc((x - 11, y - 17, x - 3, y - 9), 60, 300, fill=rgb("e0a52a") + (255,), width=2)
+    T.d.arc((x + 3, y - 17, x + 11, y - 9), 240, 120, fill=rgb("e0a52a") + (255,), width=2)
+    T.d.chord((x - 7, y - 25, x + 7, y - 8), 0, 180, fill=rgb("ffd23f") + (255,))
+    T.r(x - 7, y - 18, x + 7, y - 16, "ffd23f")
+    T.r(x - 1, y - 8, x + 1, y - 4, "e0a52a")
+    T.r(x - 5, y - 3, x + 5, y - 1, "f2b630")
+    T.l([(x - 4, y - 15), (x - 4, y - 12)], "fff3b0")
+    T.onto(im, INK)
+
+
+def chandelier(im, x, t):
+    T = Layer()
+    T.l([(x, 0), (x, 8)], "e0a52a")
+    T.d.arc((x - 13, 0, x + 13, 16), 0, 180, fill=rgb("ffd23f") + (255,), width=2)
+    T.r(x - 2, 8, x + 2, 17, "f2b630")
+    for dx in (-13, -7, 7, 13):
+        yy = 7 if abs(dx) == 13 else 12
+        T.r(x + dx - 1, yy - 3, x + dx + 1, yy, "f4f0e0")
+        T.r(x + dx, yy - 6 + (t + dx) % 2, x + dx, yy - 4, "ffe066")
+    T.onto(im, INK)
+    d = ImageDraw.Draw(im)
+    for dx, yy in ((-10, 18), (-4, 21), (0, 23), (4, 21), (10, 18)):
+        d.point((x + dx, yy), fill=rgb("dff6ff" if (t + dx) % 4 < 2 else "9fdcf0"))
+        d.point((x + dx, yy - 1), fill=rgb("9fdcf0"))
+
+
+def portrait(im, x, y):
+    """A framed painting of the founder: the same cat, very small and very serious."""
+    d = ImageDraw.Draw(im)
+    d.rectangle((x, y, x + 23, y + 25), fill=rgb("e0a52a"), outline=rgb(INK))
+    d.rectangle((x + 2, y + 2, x + 21, y + 23), fill=rgb("2a5a6a"), outline=rgb("fff0a0"))
+    cx = x + 12
+    for side in (-1, 1):
+        d.polygon([(cx + side * 8, y + 12), (cx + side * 7, y + 5), (cx + side * 2, y + 9)], fill=rgb(C["mask"]))
+    d.ellipse((cx - 8, y + 8, cx + 8, y + 19), fill=rgb(C["fur"]))
+    d.ellipse((cx - 4, y + 11, cx + 4, y + 18), fill=rgb(C["mask"]))
+    for side in (-1, 1):
+        d.rectangle((cx + side * 4 - 1, y + 12, cx + side * 4, y + 13), fill=rgb(C["eye"]))
+    d.polygon([(cx - 7, y + 23), (cx - 4, y + 19), (cx + 4, y + 19), (cx + 7, y + 23)], fill=rgb("8a2a3a"))
+
+
+def walls(kind):
+    """The room itself: a stone vault, a velvet hall or a room of gold."""
+    base, seam, floor, edge, board, light = {
+        "stone": (["2a3248", "333d56", "3c4762", "354058"], "222a3c", "5a4a42", "8a7464", "44362f", (30, 24, 8)),
+        "velvet": (["4a1830", "5a1e3a", "6a2644", "5e203c"], "3a1024", "4a3428", "c89a3c", "34241a", (30, 22, 10)),
+        "gold": (["8a5a10", "a87218", "c08a20", "b07c1c"], "6a420a", "7a1c2c", "ffd23f", "5a1220", (34, 30, 16)),
+    }[kind]
+    im = Image.new("RGB", (W, H))
+    im = bands(im, base, 0, 66, 0.7)
+    d = ImageDraw.Draw(im)
+    if kind == "velvet":  # folds, and two gold pillars
+        for x in range(4, W, 10):
+            d.line([(x, 0), (x, 66)], fill=rgb(seam), width=2)
+        for x in (57, 186):
+            d.rectangle((x, 0, x + 5, 66), fill=rgb("c89a3c"))
+            d.line([(x + 1, 0), (x + 1, 66)], fill=rgb("fff0a0"))
+    else:
+        for row, y in enumerate(range(0, 66, 11)):  # blocks
+            d.line([(0, y), (W, y)], fill=rgb(seam))
+            for x in range((row % 2) * 12, W, 24):
+                d.line([(x, y), (x, y + 11)], fill=rgb(seam))
+                if kind == "gold":
+                    d.line([(x + 2, y + 2), (x + 7, y + 2)], fill=rgb("ffe680"))
+    d.rectangle((0, 66, W, H), fill=rgb(floor))
+    d.line([(0, 66), (W, 66)], fill=rgb(edge))
     for x in range(-20, W, 28):
-        d.line([(x + 20, 67), (x, H)], fill=rgb("44362f"))
+        d.line([(x + 20, 67), (x, H)], fill=rgb(board))
     a = np.asarray(im).astype(int)  # a lamp over the pile
     ys, xs = np.mgrid[0:H, 0:W]
-    m = (np.abs(xs - 112) < 14 + ys * 0.55) & (BAYER[ys % 4, xs % 4] < 0.45)
-    a[m] += (30, 24, 8)
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    # the round door, swung open
+    m = (np.abs(xs - 120) < 14 + ys * 0.55) & (BAYER[ys % 4, xs % 4] < 0.45)
+    a[m] += light
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def door(im, golden):
+    """The round door, swung open."""
+    ring, plate, inner, rivet, hub, spoke = (("9a6a10", "f2b630", "c89420", "fff3b0", "7a4a10", "fff0a0") if golden
+                                             else ("5c6b7c", "8a9aac", "6e7e90", "c4d0dc", "3a4654", "d8a840"))
     D = Layer()
-    D.e(0, 6, 54, 74, "5c6b7c")
-    D.e(3, 10, 51, 70, "8a9aac")
-    D.e(8, 16, 46, 64, "6e7e90")
+    D.e(0, 6, 54, 74, ring)
+    D.e(3, 10, 51, 70, plate)
+    D.e(8, 16, 46, 64, inner)
     for x, y in ((27, 13), (27, 67), (6, 40), (48, 40), (12, 21), (42, 21), (12, 59), (42, 59)):
-        D.r(x - 1, y - 1, x + 1, y + 1, "c4d0dc")
-    D.e(15, 28, 39, 52, "3a4654")
-    D.e(18, 31, 36, 49, "6e7e90")
-    for a_, b_ in (((27, 26), (27, 54)), ((13, 40), (41, 40)), ((17, 30), (37, 50)), ((37, 30), (17, 50))):
-        D.l([a_, b_], "d8a840", 2)
+        D.r(x - 1, y - 1, x + 1, y + 1, rivet)
+    D.e(15, 28, 39, 52, hub)
+    D.e(18, 31, 36, 49, inner)
+    for a, b in (((27, 26), (27, 54)), ((13, 40), (41, 40)), ((17, 30), (37, 50)), ((37, 30), (17, 50))):
+        D.l([a, b], spoke, 2)
     D.e(23, 36, 31, 44, "f2c14e")
     D.onto(im, "141a26")
     d = ImageDraw.Draw(im)
-    d.arc((5, 12, 49, 68), 150, 230, fill=rgb("cfdcea"), width=2)
-    cx, floor = 122, 77
-    if level == "empty":
+    d.arc((5, 12, 49, 68), 150, 230, fill=rgb("fff8d0" if golden else "cfdcea"), width=2)
+
+
+def bank(level, t):
+    n = BANK_LEVELS.index(level)
+    im = walls("gold" if level == "golden" else "velvet" if level == "palace" else "stone")
+    door(im, level == "golden")
+    cx, floor = 120, 77
+    d = ImageDraw.Draw(im)
+    if n <= 1:  # nothing, or next to nothing
         for i in range(0, 17, 4):  # a cobweb in the corner
             d.line([(W - 1, i), (W - 1 - (16 - i), 0)], fill=rgb("7d8aa0"))
         d.line([(W - 1, 0), (W - 18, 16)], fill=rgb("7d8aa0"))
@@ -246,30 +399,68 @@ def bank(level, t):
         P.e(cx - 26, floor - 9, cx + 32, floor - 1, "c8455a")
         P.onto(im, INK)
         d = ImageDraw.Draw(im)
-        can(d, 66, 68, "7d8a96", "3a4654")  # one, open and empty
-        d.line([(67, 66), (72, 63)], fill=rgb("e8f0f4"))
+        if level == "empty":
+            can(d, 66, 68, "7d8a96", "3a4654")  # one, open and empty
+            d.line([(67, 66), (72, 63)], fill=rgb("e8f0f4"))
+        else:
+            for x, y, label in ((60, 70, 0), (71, 70, 1), (65, 63, 2), (167, 69, 3)):
+                can(d, x, y, LABELS[label])
+            sparkle(d, 68 + t // 4, 65, "fff3b0", 2 if t % 4 < 2 else 1)
         sleeping_cat(im, cx, floor - 5, t)
         return im
-    rows = {"low": (8, 7), "half": (10, 9, 8, 7), "high": (10, 9, 8, 7, 6), "full": (11, 10, 9, 8, 7, 6)}[level]
+    golden_cans = level == "golden"
+    rows = {"small": (8, 7), "pile": (10, 9, 8, 7), "stacks": (10, 9, 8, 7, 6)}.get(level, (8, 7, 6, 5, 4))
     corners = []
-    if level in ("high", "full"):  # stacks against the wall
-        for x, n in ((58, 3 if level == "high" else 6), (178, 4 if level == "high" else 8), (68, 2), (169, 2)):
-            for r in range(n):
+    if n >= 8:  # a red carpet under it all
+        d.polygon([(70, 66), (170, 66), (186, H), (54, H)], fill=rgb("a82a3a"))
+        d.line([(70, 66), (54, H)], fill=rgb("ffd23f"))
+        d.line([(170, 66), (186, H)], fill=rgb("ffd23f"))
+    if level == "stacks":  # stacks against the wall
+        for x, high in ((58, 4), (68, 2), (169, 2), (178, 5)):
+            for r in range(high):
                 can(d, x, floor - 7 * (r + 1), LABELS[(r + x) % len(LABELS)])
                 corners.append((x, floor - 7 * (r + 1)))
-    top, more = pile(d, cx, floor, rows)
+    if level == "trophies" or n >= 8:
+        cup(im, 68, 43)
+        fish_statue(im, 177, 45)
+        d = ImageDraw.Draw(im)
+    if n >= 8:
+        chandelier(im, 74, t)
+        portrait(im, 162, 2)
+        d = ImageDraw.Draw(im)
+    top, more = pile(d, cx, floor, rows, ("e0a52a", "ffd23f", "c8452f") if golden_cans else LABELS, "fff0a0" if golden_cans else "e8f0f4")
     corners += more
-    loose = {"low": (62, 170), "half": (60, 176), "high": (48, 160), "full": (46, 160, 36)}[level]
-    for i, x in enumerate(loose):
-        can(d, x, floor - 6 + i % 2, LABELS[i + 1])
-        corners.append((x, floor - 6))
-    sleeping_cat(im, cx, top + 1, t)
+    if n <= 4:
+        for i, x in enumerate({"small": (62, 170), "pile": (60, 176), "stacks": (48, 160)}[level]):
+            can(d, x, floor - 6 + i % 2, LABELS[i + 1])
+            corners.append((x, floor - 6))
+    if n >= 5:  # gold joins the cans: a chest and coins
+        chest(im, 53, 63)
+        d = ImageDraw.Draw(im)
+        coins(d, 82, H, 13, 9)
+        coins(d, 160, H, 16 if n == 5 else 10, 12 if n == 5 else 6, seed=5)
+        for x, y in ((98, 75), (140, 76), (44, 74), (186, 74)):
+            coin(d, x, y)
+    if n >= 6:  # bars and stones
+        bars(d, 154, floor + 1, 3)
+        for x, y, kind in ((97, 72, "ruby"), (118, 75, "sapphire"), (139, 71, "emerald"), (86, 68, "diamond"), (150, 74, "ruby")):
+            gem(d, x, y, kind, 4)
+    if n >= 9:  # and more of them, raining
+        for i, (x, kind) in enumerate(((62, "diamond"), (88, "ruby"), (146, "sapphire"), (158, "diamond"), (58, "emerald"), (150, "ruby"))):
+            gem(d, x, (i * 17 + t * 54 // 8) % 54 + 4, kind)
+    sleeping_cat(im, cx, top + 1, t, crown=n >= 7, snore=1 if n >= 8 else -1)  # clear of the chandelier
     d = ImageDraw.Draw(im)
-    glints = {"low": 1, "half": 1, "high": 2, "full": 5}[level]
-    for i in range(glints):
-        x, y = corners[(i * 13 + t // 2 * 7) % len(corners)]
+    spots = [(x + 2, y + 1) for x, y in corners]
+    if n >= 5:
+        spots += [(62, 60), (80, 73), (162, 72)]
+    if n >= 6:
+        spots += [(172, 63), (86, 66), (139, 69)]
+    if n >= 7:
+        spots += [(68, 22), (176, 30)]
+    for i in range({2: 1, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 9}[n]):
+        x, y = spots[(i * 13 + t // 2 * 7) % len(spots)]
         if (t + i) % 2 == 0:
-            sparkle(d, x + 2, y + 1, "fff3b0", 2)
+            sparkle(d, x, y, "fff3b0", 2)
     return im
 
 
