@@ -499,7 +499,7 @@ def ocean(mode, t, catch=None):
         d = ImageDraw.Draw(im)
         for x, y in ((99, 9), (106, 16)):  # clear of the cat's hat
             f = 1 if t % 4 < 2 else -1
-            d.line([(x - 4, y - f), (x, y + 1), (x + 4, y - f)], fill=rgb("33475a"))
+            d.line([(x - 4, y - f), (x, y + max(f, 0)), (x + 4, y - f)], fill=rgb("33475a"))  # wings up, then down
     else:
         for x, y, k in ((10, 9, 1.5), (70, 6, 1.5), (128, 10, 1.6)):
             C = Layer(); cloud(C, x, y, "1c2630", "121a22", k); C.onto(im)
