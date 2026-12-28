@@ -8,7 +8,8 @@ times, except the `quiz-<mood>` portraits (60x60, four times, for Discord's smal
 scenes (128x72, three times). Every one has a `-winter` twin with hats and lights, shown 1 December to 6 January.
 The vault has ten pictures, BANK_LEVELS from nothing to all gold. The bot names the files (tt-CAT-bot:
 ttbot/room_art_rules.py and the feature that shows each).
-A published file is never redrawn under the same name: Discord keeps the copy it fetched for a link.
+A published file is never redrawn under the same name: Discord keeps the copy it fetched for a link. A redrawn one is
+listed in REDRAWN and written as <name>-2.gif.
 """
 import sys
 from pathlib import Path
@@ -87,6 +88,13 @@ def lights(im, t):
         y = 4 if i % 2 == 0 else 3
         on = (i + t // 2) % 3
         d.ellipse((x - 1, y, x + 2, y + 3), fill=rgb(("ff5a5a", "ffd23f", "6ae0ff", "7aff8a")[(i + on) % 4]))
+
+
+def arm(L, *pts):
+    """The leg from the body out to a paw, through `pts`. Draw it on the paw's layer, before the paw."""
+    L.l(list(pts), C["mask"], 5)
+    for x, y in pts[1:-1]:  # a round elbow
+        L.e(x - 2, y - 2, x + 2, y + 2, C["mask"])
 
 
 def paw(L, x, y):
@@ -192,7 +200,7 @@ def shop(t, mood="open"):
             heart(d, x + (t + i) % 2, y, "ff5a7a")
     if mood == "broke":  # a moth where the money should be
         d = ImageDraw.Draw(im)
-        mx, my = 122 + (0, 2, 3, 2, 0, -2, -3, -2)[t % 8], 32 + (0, -2, 0, 2, 0, -2, 0, 2)[t % 8]
+        mx, my = 70 + (0, 2, 3, 2, 0, -2, -3, -2)[t % 8], 24 + (0, -2, 0, 2, 0, -2, 0, 2)[t % 8]
         wing = 3 if t % 2 else 1
         for side in (-1, 1):
             d.polygon([(mx, my), (mx + side * 5, my - wing), (mx + side * 4, my + 2)], fill=rgb("cfc4b0"), outline=rgb(INK))
@@ -584,8 +592,9 @@ def host(t):
     F.onto(im, INK)
     Q = Layer()  # a question mark beside its head
     y = 22 + [0, 0, 1, 2, 2, 2, 1, 0][t % 8]
-    Q.l([(116, y + 2), (118, y), (121, y), (123, y + 2), (123, y + 4), (120, y + 7), (120, y + 9)], "ffd23f", 2)
-    Q.r(119, y + 12, 121, y + 14, "ffd23f")
+    x = 70 if WINTER else 116  # in December the hat's bobble hangs on the right
+    Q.l([(x, y + 2), (x + 2, y), (x + 5, y), (x + 7, y + 2), (x + 7, y + 4), (x + 4, y + 7), (x + 4, y + 9)], "ffd23f", 2)
+    Q.r(x + 3, y + 12, x + 5, y + 14, "ffd23f")
     Q.onto(im, INK)
     return im
 
@@ -756,8 +765,11 @@ def dealer(im, x, y, t, face=None, paws=True):
     return hy
 
 
-def hands(im, at):
+def hands(im, at, arms=()):
+    """Paws at `at`; `arms` holds, for each paw that is away from the body, the points of its leg."""
     F = Layer()
+    for pts in arms:
+        arm(F, *pts)
     for x, y in at:
         paw(F, x, y)
     F.onto(im, INK)
@@ -801,7 +813,7 @@ def casino(t, mood):
         can(d, 62 - slide * 2, 66, "3f7ab8")
         for x, n, c in ((150, 7, "d8322e"), (163, 9, "2f7ae0"), (176, 6, "e0a52a")):
             chips(d, x, 74, n, c)
-        hands(im, ((80 - slide * 2, 67), (114, 59)))
+        hands(im, ((80 - slide * 2, 67), (114, 59)), [((91, 53), (84 - slide, 62), (80 - slide * 2, 67))])
         heart(d, 132, 26 - t % 8 // 2, "ff5a7a")
     else:
         for i, x in enumerate((36, 49, 62)):
@@ -847,10 +859,12 @@ def slots(t, win):
         if win:
             symbol(d, x + 9, 33, "fish")
         else:
+            reel = im.copy()
+            r = ImageDraw.Draw(reel)
             for k in range(-1, 3):
                 y = 27 + k * 11 + (t * 5 + i * 3) % 11
-                if 25 <= y <= 41:
-                    symbol(d, x + 9, y, kinds[(k - (t * 5 + i * 3) // 11 + i) % 4])
+                symbol(r, x + 9, y, kinds[(k - (t * 5 + i * 3) // 11 + i) % 4])
+            im.paste(reel.crop((x, 22, x + 19, 45)), (x, 22))
     for i, x in enumerate(range(100, 165, 8)):
         d.rectangle((x, 6, x + 2, 9), fill=rgb("fff3b0" if (i + t) % 2 else "c8323a"))
     hands(im, ((36, 62), (64, 62)))
@@ -891,7 +905,8 @@ def flip(t, win):
         chips(d, x, 73, n, c)
     if win:
         big_coin(im, 140, 46, 0, True)
-        hands(im, ((56, 48 - (t % 4 < 2) * 3), (90, 59)))
+        up = 48 - (t % 4 < 2) * 3
+        hands(im, ((56, up), (90, 59)), [((67, 56), (59, 57), (56, up))])
         d = ImageDraw.Draw(im)
         for i, (x, y) in enumerate(((122, 26), (160, 34), (152, 62), (118, 56), (140, 22))):
             if (t // 2 + i) % 2 == 0:
@@ -901,9 +916,12 @@ def flip(t, win):
         arc = (52, 34, 20, 12, 10, 12, 20, 34)[t % 8]
         big_coin(im, 130, arc, t, True)
         d = ImageDraw.Draw(im)
-        for k in range(3):
-            d.line([(126 + k * 4, arc + 14), (126 + k * 4, arc + 20)], fill=rgb("8fd4f0"))
-        hands(im, ((62, 59), (104, 56 - (4 if t % 8 in (0, 1) else 0))))
+        if t % 4:  # none while it lies or hangs still; under it going up, over it coming down
+            top = arc + 14 if t % 8 < 4 else arc - 20
+            for k in range(3):
+                d.line([(126 + k * 4, top), (126 + k * 4, top + 6)], fill=rgb("8fd4f0"))
+        up = 56 - (4 if t % 8 in (0, 1) else 0)
+        hands(im, ((62, 59), (104, up)), [((87, 56), (104, up))])
     lights(im, t)
     return im
 
@@ -935,7 +953,7 @@ def lottery(t):
     T.r(83, 49 + bob, 97, 50 + bob, "c8452f")
     T.r(83, 53 + bob, 92, 54 + bob, "7a6a4a")
     T.onto(im, INK)
-    hands(im, ((42, 62), (80, 57 + bob)))
+    hands(im, ((42, 62), (80, 57 + bob)), [((66, 53), (73, 59), (80, 57 + bob))])
     lights(im, t)
     return im
 
@@ -1013,7 +1031,7 @@ def gamer(t, mood):
     d = ImageDraw.Draw(im)
     mugs = {"warm": 1, "busy": 2, "fire": 4}[mood]
     for i in range(mugs):
-        mug(d, 14 + i * 11 if i < 3 else 20, 60 if i < 3 else 49, t + i)
+        mug(d, 14 + i * 11 if i < 3 else 20, 60 if i < 3 else 51, t + i)
     if mood != "warm":
         for side in (-1, 1):
             for k in range(2 if mood == "busy" else 3):
@@ -1107,7 +1125,7 @@ def gift(t, size):
         B.r(x - 11, 61, x + 11, 66, "3f7ab8")
         B.onto(im, INK)
         ribbon(im, x, 53)
-        hands(im, ((x - 12, 66), (54, 66)))
+        hands(im, ((x - 12, 66), (54, 66)), [((73, 55), (81, 64), (x - 12, 66))])
     else:
         B = Layer()
         B.r(90, 50, 138, 74, "b07a4a")
@@ -1130,7 +1148,8 @@ def gift(t, size):
             for i in range(14):
                 x, y0 = int(rng.integers(88, 156)), int(rng.integers(0, 60))
                 can(d, x, 10 + (y0 + t * 60 // 8) % 60, LABELS[i % 5]) if i < 6 else heart(d, x, 14 + (y0 + t * 60 // 8) % 44, "ff5a7a")
-        hands(im, ((90, 62), (54, 66)))
+        lift = hop if size == "huge" else 0
+        hands(im, ((90, 62), (54, 66)), [((73, 55 - lift), (81, 63), (90, 62))])
     d = ImageDraw.Draw(im)
     heart(d, 92, 24 - t % 8, "e0305a")
     if t % 4 < 2:
@@ -1167,15 +1186,27 @@ PICTURES = {
     **{f"gift-{size}": (lambda t, size=size: gift(t, size), GIFT_BOX, 3) for size in ("small", "big", "huge")},
 }
 NAMES = tuple(f"{name}{season}" for season in ("", "-winter") for name in PICTURES)
+LONG = {"casino-wheel": 32}  # a whole turn of the wheel; every other loop is FRAMES long
+# Drawn again after they were published. Discord keeps the copy it fetched for a link, so each is written under a
+# new name and the old file stays for old messages. The bot holds the same list (ttbot/room_art_rules.py REDRAWN).
+REDRAWN = ("casino-down", "casino-flip", "casino-flip-win", "casino-lottery", "casino-slots", "casino-wheel",
+           "gift-big", "gift-huge", "gift-small", "grind-fire", "quiz-host", "shop-broke")
+
+
+def file_name(name):
+    """What `name` is published as, without the .gif."""
+    base = name.removesuffix("-winter")
+    return f"{base}-2{name[len(base):]}" if base in REDRAWN else name
 
 
 def frames_of(name):
     """The frames of `name` at sheet size, and their blow-up."""
     global WINTER
     WINTER = name.endswith("-winter")
-    fn, box, zoom = PICTURES[name.removesuffix("-winter")]
+    base = name.removesuffix("-winter")
+    fn, box, zoom = PICTURES[base]
     try:
-        frames = [fn(t) for t in range(FRAMES)]
+        frames = [fn(t) for t in range(LONG.get(base, FRAMES))]
     finally:
         WINTER = False
     return [f.crop(box) for f in frames] if box else frames, zoom
@@ -1197,4 +1228,4 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[2:] or NAMES:
-        write(out / f"{name}.gif", name)
+        write(out / f"{file_name(name)}.gif", name)
