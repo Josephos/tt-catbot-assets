@@ -497,7 +497,7 @@ def ocean(mode, t, catch=None):
         for x, y, k in ((22, 15, 1.1), (118, 11, 0.8), (150, 30, 0.6)):
             C = Layer(); cloud(C, (x + t // 4), y, "ffffff", "cfe8f6", k); C.onto(im)
         d = ImageDraw.Draw(im)
-        for x, y in ((56, 12), (64, 17)):
+        for x, y in ((99, 9), (106, 16)):  # clear of the cat's hat
             f = 1 if t % 4 < 2 else -1
             d.line([(x - 4, y - f), (x, y + 1), (x + 4, y - f)], fill=rgb("33475a"))
     else:
@@ -696,6 +696,11 @@ def big(im):
     return im.resize((W * ZOOM, H * ZOOM), Image.NEAREST)
 
 
+# Drawn again after they were published: written under a new name, the old files stay (the bot holds the same list,
+# ttbot/features/economy/fish_window_rules.py REDRAWN).
+REDRAWN = ("sea-fish",)
+
+
 def write(path, fn, mode, catch):
     """One GIF: the idle loop (`catch` None) or a catch, both looping, on one shared palette."""
     frames = [fn(mode, t, catch) for t in range(FRAMES if catch is None else CATCH_FRAMES)]
@@ -710,6 +715,9 @@ if __name__ == "__main__":
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[2:] or SCENES:
         for mode in ("fish", "fosh"):
-            write(out / f"{name}-{mode}.gif", SCENES[name], mode, None)
+            stem = f"{name}-{mode}"
+            if stem in REDRAWN:
+                stem += "-2"
+            write(out / f"{stem}.gif", SCENES[name], mode, None)
             for catch in CATCHES:
-                write(out / f"{name}-{mode}-{catch}.gif", SCENES[name], mode, catch)
+                write(out / f"{stem}-{catch}.gif", SCENES[name], mode, catch)
